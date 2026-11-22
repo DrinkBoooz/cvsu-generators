@@ -9,7 +9,7 @@
 [CmdletBinding()]
 param(
     [string]$TargetPath = "",
-    [string]$SignerName = "Dan Joseph Ortega"
+    [string]$SignerName = "DrinkBoooz"
 )
 
 if ([string]::IsNullOrWhiteSpace($TargetPath)) {
@@ -145,6 +145,6 @@ if ($sig.Status -eq "Valid") {
     Write-Host "========================================================" -ForegroundColor Yellow
     Write-Host " Signed with self-signed certificate ($($sig.StatusMessage))." -ForegroundColor Yellow
     Write-Host " To make Windows recognize it as fully trusted," -ForegroundColor Yellow
-    Write-Host " install DanJosephOrtega_CvSU.cer to Trusted Root." -ForegroundColor Yellow
+    Write-Host " install DrinkBooozCer.cer to Trusted Root." -ForegroundColor Yellow
     Write-Host "========================================================" -ForegroundColor Yellow
 }

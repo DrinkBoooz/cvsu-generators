@@ -105,14 +105,14 @@ def test_code_signing_scripts_exist():
 
     with open(CREATE_CERT_PATH, "r", encoding="utf-8") as f:
         cert_content = f.read()
-    assert "Dan Joseph Ortega" in cert_content
+    assert "DrinkBoooz" in cert_content
     assert "CvSU Main - Indang Campus" in cert_content
     assert "New-SelfSignedCertificate" in cert_content
 
     with open(SIGN_EXE_PATH, "r", encoding="utf-8") as f:
         sign_content = f.read()
     assert "signtool" in sign_content.lower()
-    assert "Dan Joseph Ortega" in sign_content
+    assert "DrinkBoooz" in sign_content
 
 
 def test_dist_exe_properties_and_signature_if_built():

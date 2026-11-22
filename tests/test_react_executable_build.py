@@ -110,7 +110,7 @@ def test_executable_test_packaging_artifacts():
         "file_version_info.txt",
         "app_icon.ico",
         "sign_exe.ps1",
-        "DanJosephOrtega_CvSU.cer"
+        "DrinkBooozCer.cer"
     ]
     for fname in required_files:
         p = os.path.join(TEST_EXEC_DIR, fname)
