@@ -355,10 +355,34 @@
     }
   }
 
+  let _jsQrLoadPromise = null;
+  function _ensureJsQrLoaded() {
+    if (typeof window.jsQR === "function") return Promise.resolve();
+    if (_jsQrLoadPromise) return _jsQrLoadPromise;
+    _jsQrLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "js/vendor/jsQR.js";
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        _jsQrLoadPromise = null;
+        reject(new Error("Failed to load offline QR decoder (jsQR.js)."));
+      };
+      document.head.appendChild(s);
+    });
+    return _jsQrLoadPromise;
+  }
+
   async function startAttendanceQrCamera() {
     stopAttendanceQrCamera();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       _notify("error", "Camera Unavailable", "Webcam API is unavailable in this environment. Use USB scanner or Manual ID.");
+      return;
+    }
+    try {
+      await _ensureJsQrLoaded();
+    } catch (err) {
+      _notify("error", "QR Decoder Unavailable", err.message || String(err));
       return;
     }
     const video = document.getElementById("attQrVideo");
