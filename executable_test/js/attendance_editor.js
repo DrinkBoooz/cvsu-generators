@@ -129,8 +129,14 @@
       })
       .join("");
 
-    if (!editorState.activeSectionKey || !editorState.sections.some((s) => s.section_key === editorState.activeSectionKey)) {
+    const preferredKey =
+      editorState.activeSectionKey ||
+      (typeof state !== "undefined" && state.lastAttendanceSectionKey) ||
+      "";
+    if (!preferredKey || !editorState.sections.some((s) => s.section_key === preferredKey)) {
       editorState.activeSectionKey = editorState.sections[0].section_key;
+    } else {
+      editorState.activeSectionKey = preferredKey;
     }
     sel.value = editorState.activeSectionKey;
     await loadActiveAttendanceLedger();
@@ -138,6 +144,12 @@
 
   async function onAttendanceSectionChange(sectionKey) {
     editorState.activeSectionKey = sectionKey || "";
+    if (typeof state !== "undefined") {
+      state.lastAttendanceSectionKey = editorState.activeSectionKey;
+    }
+    if (typeof scheduleAutoSaveSession === "function") {
+      scheduleAutoSaveSession();
+    }
     editorState.extraDates = [];
     const pinInput = document.getElementById("attCssoPinInput");
     if (pinInput) pinInput.value = "";

@@ -160,6 +160,7 @@ MANIFEST = {
                 "tests/test_qr_attendance_sync.py",
                 "tests/test_attendance_editor_api.py",
                 "tests/test_web_portal_integrity.py",
+                "tests/test_session_autosave.py",
             ],
         },
     },

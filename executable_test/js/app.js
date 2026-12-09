@@ -26,7 +26,13 @@ function onBridgeReady() {
     syncUserPreferencesWithNative();
   }
   if (typeof loadWorkspaceListUI === 'function') {
-    loadWorkspaceListUI();
+    Promise.resolve(loadWorkspaceListUI()).then(() => {
+      if (typeof restoreLastSessionOnStartup === 'function') {
+        restoreLastSessionOnStartup();
+      }
+    });
+  } else if (typeof restoreLastSessionOnStartup === 'function') {
+    restoreLastSessionOnStartup();
   }
   if (typeof loadTemplateSetsUI === 'function') {
     loadTemplateSetsUI();

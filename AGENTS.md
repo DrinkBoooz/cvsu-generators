@@ -331,3 +331,16 @@ When instructed to add or create a new form generator from a `.docx` template:
      - Template exists and loads via factory / analyzer.
      - Generated `.docx` contains populated instructor, course, and student rows with 100% structural integrity.
    - Run `pytest tests/ -k "not test_playwright"` and `py scripts/test_orchestrator.py --fast` to ensure 100% test pass rate.
+
+## Classroom Attendance Google Apps Script Deployment Reference
+
+The reference/template deployment for **CvSU Classroom Attendance** (`apps_script/Code.gs`, paired with the GitHub Pages offline-first portal at `https://drinkboooz.github.io/cvsu-generators/`) is tracked below for maintenance and verification. Never hardcode this personal deployment URL into public application source code so other instructors remain isolated via their own `/copy` Google Sheet deployments.
+
+- **Account Used:** `danjoseph.ortega@cvsu.edu.ph`
+- **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/edit?gid=1639694686#gid=1639694686`
+- **Google Sheet Copy Template URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/copy`
+- **Apps Script Project ID:** `1DiRaPMCaQHRCnX2aQeMQlk-_4yQvfOu6FANu_zeHR97iBLqGbfjepW9H`
+- **Deployment ID:** `AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI`
+- **Deployment Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI/exec`
+- **Instructor Phone Scanner Link:** `https://drinkboooz.github.io/cvsu-generators/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
+- **Student QR Pass Portal Link:** `https://drinkboooz.github.io/cvsu-generators/pass.html?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`

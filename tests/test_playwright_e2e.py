@@ -196,6 +196,7 @@ const rawMockApi = {
     inspect_template_set_files: async (paths) => window.__mockResponses.inspect_template_set_files || { results: [] },
     list_workspaces: async () => window.__mockResponses.list_workspaces || [],
     load_calendar_preset: async (id) => ({ status: "success", preset_id: id, count: 15, exceptions: [] }),
+    load_last_session: async () => ({ status: "success", has_session: false, session: null, missing_files: [] }),
     load_workspace: async (id) => ({ status: "success", workspace: { name: "Mock Workspace", id: id } }),
     open_file: async (f) => ({ status: "success" }),
     open_log_folder: async () => ({ status: "success" }),
@@ -238,6 +239,7 @@ const rawMockApi = {
     },
     save_calendar_config: async (cfg) => ({ status: "success" }),
     save_custom_template: async (p, t, s, r) => window.__mockResponses.save_custom_template || { status: "success" },
+    save_last_session: async (data) => ({ status: "success", session: data || {} }),
     save_org_preset: async (data) => ({ status: "success" }),
     save_parser_config: async (cfg) => ({ status: "success" }),
     save_template_set: async (id, data) => ({ status: "success" }),
@@ -405,7 +407,7 @@ def test_playwright_e2e_happy_path_workflow(app_page):
     page = app_page
 
     # 1. Startup & Initial UI State
-    expect(page.locator(".badge-version").first).to_have_text("Release v1.1.0")
+    expect(page.locator(".badge-version").first).to_have_text("Release v1.2.0")
     expect_step_ready(page, 1, False)
     expect_step_ready(page, 2, False)
     expect_step_ready(page, 5, False)
