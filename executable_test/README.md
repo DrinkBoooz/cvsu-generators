@@ -11,7 +11,7 @@ A desktop application for Cavite State University (CvSU) faculty members to auto
 ## 💻 System Requirements
 
 - **Operating System**: Windows 10 or Windows 11 (64-bit)
-- **Python / Python Packages**: None required on target machines. The application is packaged into a clean standalone distribution (`dist\CvSU Gen\`) or single-file installer (`dist\CvSU_Gen_Setup_v1.1.0.exe`).
+- **Python / Python Packages**: None required on target machines. The application is packaged into a clean standalone distribution (`dist\CvSU Gen\`) or single-file installer (`dist\CvSU_Gen_Setup_v1.2.0.exe`).
 - **Microsoft Edge WebView2 Evergreen Runtime**: Included with Windows 11 and updated Windows 10 versions.
 - **.NET Framework 4.7.2+ Baseline**: Required for the Win32/Python.NET (`pythonnet`) desktop host and OLE drag-and-drop integration (`native/dnd.py`).
 - **Office Software**: Microsoft Office (Word & Excel) or compatible office suite (only needed for viewing or editing generated documents).
@@ -21,7 +21,7 @@ A desktop application for Cavite State University (CvSU) faculty members to auto
 ## 🚀 How to Run & Install
 
 ### Option A: Setup Wizard (Recommended)
-1. Run **`CvSU_Gen_Setup_v1.1.0.exe`**.
+1. Run **`CvSU_Gen_Setup_v1.2.0.exe`**.
 2. Follow the setup wizard. Installation runs with per-user privileges (`PrivilegesRequired=lowest`), so faculty members do **not** require Windows Administrator rights.
 3. Launch from the Start Menu or Desktop shortcut.
 
@@ -121,6 +121,10 @@ Generated files are arranged cleanly by course and section:
 
 ## 🏷️ Version History
 
+- **Release v1.2.0**:
+  - **Offline In-App Attendance Sheet Editor**: Log and edit `P` / `A` / `L` / `E` marks directly inside CvSU Gen backed by a local WAL-mode SQLite ledger (`%APPDATA%/CVSU_Generators/attendance/ledger.db`) with bulk session marking and live tallies.
+  - **Filled Official `.docx` Writeback**: Export official CvSU attendance sheets pre-populated with centered `P`/`A`/`L`/`E` marks and monthly `LC`/`LB`/`R` summaries while preserving 100% blank-sheet parity when omitted.
+  - **Reproducible Multi-Instructor CSSO Google Sheet & Phone QR Sync**: Direct Apps Script `/exec` + `USHER_PIN` snapshot fetch (SSRF-hardened 302 redirect handling, V8 cold-start retry, non-destructive override merge, zero PIN persistence), auto-generated standalone HTTPS `?api=` Student QR Pass and Phone Scanner links, CSSO-ready Roster CSV export, offline webcam (`jsQR.js`) / USB QR scanning, and updated in-app FAQs.
 - **Release v1.1.0**:
   - **Antivirus & False-Positive Hardening**: Replaced `--onefile` packaging with `--onedir` distribution bundled via Inno Setup (`installer.iss`), eliminating `%TEMP%\_MEIxxxxxx` dropper heuristics and startup extraction latency.
   - **Sanitized Python Runtime**: Replaced bare `eval()` with `ast.literal_eval()`, refactored generator module loading to static `PYZ` bytecode, and switched Explorer integration from `subprocess.Popen` to native `ctypes.windll.shell32` (`SHOpenFolderAndSelectItems`).

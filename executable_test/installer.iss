@@ -2,7 +2,7 @@
 ; Packages PyInstaller onedir distribution into a modern per-user setup wizard.
 
 #define MyAppName "CvSU Document Generator"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Cavite State University - CEIT"
 #define MyAppURL "https://cvsu.edu.ph"
 #define MyAppExeName "CvSU Gen.exe"

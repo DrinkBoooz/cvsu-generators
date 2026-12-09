@@ -78,7 +78,7 @@ if defined ISCC_EXE (
     echo ========================================================
     "%ISCC_EXE%" "installer.iss"
     if %ERRORLEVEL% equ 0 (
-        echo [SUCCESS] Inno Setup installer created at dist\CvSU_Gen_Setup_v1.1.0.exe
+        echo [SUCCESS] Inno Setup installer created at dist\CvSU_Gen_Setup_v1.2.0.exe
     ) else (
         echo [WARNING] Inno Setup compilation encountered error code %ERRORLEVEL%.
     )
