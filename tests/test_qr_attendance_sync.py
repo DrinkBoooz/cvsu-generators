@@ -283,10 +283,10 @@ def test_validate_csso_exec_url_and_portal_links():
 
     links = build_instructor_portal_links(valid_exec)
     assert links["student_pass_url"].startswith(
-        "https://drinkboooz.github.io/CVSU-CSSO-ATTENDANCE/pass.html?api=https%3A%2F%2Fscript.google.com"
+        "https://drinkboooz.github.io/cvsu-generators/pass.html?api=https%3A%2F%2Fscript.google.com"
     )
     assert links["scanner_url"].startswith(
-        "https://drinkboooz.github.io/CVSU-CSSO-ATTENDANCE/?api=https%3A%2F%2Fscript.google.com"
+        "https://drinkboooz.github.io/cvsu-generators/?api=https%3A%2F%2Fscript.google.com"
     )
 
 

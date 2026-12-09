@@ -38,7 +38,7 @@ MAX_REMOTE_BYTES = 5 * 1024 * 1024  # 5 MB safety cap
 MAX_LOCAL_SHEET_BYTES = 20 * 1024 * 1024  # 20 MB safety cap
 MAX_SHEET_ROWS = 50_000
 MAX_REDIRECTS = 3
-DEFAULT_CSSO_PORTAL_BASE = "https://drinkboooz.github.io/CVSU-CSSO-ATTENDANCE"
+DEFAULT_CSSO_PORTAL_BASE = "https://drinkboooz.github.io/cvsu-generators"
 _CSSO_EXEC_RE = re.compile(r"^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$")
 
 _STATUS_ALIASES = {
@@ -737,19 +737,39 @@ def sync_from_csso_webapp(
         }
 
     seen_raw = snap_res.get("seen") or {}
-    event_id = str(snap_res.get("eventId") or "").strip()
-    event_title = str(snap_res.get("eventTitle") or "").strip()
+    records_raw = snap_res.get("records") or []
+    event_id = str(snap_res.get("classId") or snap_res.get("eventId") or "").strip()
+    event_title = str(snap_res.get("classTitle") or snap_res.get("eventTitle") or "").strip()
 
-    seen_ids = set()
-    if isinstance(seen_raw, dict):
-        for raw_sid, mask in seen_raw.items():
-            try:
-                if int(mask or 0) > 0:
-                    nid = store.normalize_student_id(raw_sid)
-                    if nid:
-                        seen_ids.add(nid)
-            except (TypeError, ValueError):
+    # Build normalized (student_id -> mark) map for iso_date supporting both
+    # CvSU Classroom Code.gs `records` (P/A/L/E + LEC/LAB) and legacy CSSO `seen` bitmasks.
+    incoming_marks: Dict[str, str] = {}
+    if isinstance(records_raw, list) and records_raw:
+        for rec in records_raw:
+            if not isinstance(rec, dict):
                 continue
+            r_date = str(rec.get("sessionDate") or "").strip()
+            if r_date and r_date != iso_date:
+                continue
+            nid = store.normalize_student_id(rec.get("studentId") or "")
+            mark = normalize_attendance_status(rec.get("mark") or "P")
+            if nid and mark:
+                incoming_marks[nid] = mark
+    elif isinstance(seen_raw, dict):
+        for raw_sid, val in seen_raw.items():
+            nid = store.normalize_student_id(raw_sid)
+            if not nid:
+                continue
+            if isinstance(val, str):
+                mark = normalize_attendance_status(val)
+                if mark:
+                    incoming_marks[nid] = mark
+            else:
+                try:
+                    if int(val or 0) > 0:
+                        incoming_marks[nid] = "P"
+                except (TypeError, ValueError):
+                    continue
 
     ledger = store.get_section_ledger(section_key)
     enrolled = {st["student_id"] for st in ledger.get("students", [])}
@@ -757,20 +777,20 @@ def sync_from_csso_webapp(
 
     scanned_matched = 0
     preserved_overrides = 0
-    for sid in sorted(seen_ids):
+    for sid, mark in sorted(incoming_marks.items()):
         if enrolled and sid not in enrolled:
             continue
         cur_status = (existing_records.get(sid, {}).get(iso_date) or {}).get("status", "")
-        if cur_status in ("L", "E"):
+        if cur_status in ("L", "E") and mark == "P":
             preserved_overrides += 1
             continue
         store.set_mark(
             section_key=section_key,
             student_id=sid,
             session_date=iso_date,
-            status="P",
+            status=mark,
             source="sheet_sync",
-            note=f"csso:{event_id or 'sheet'}",
+            note=f"sheet:{event_id or 'classroom'}",
         )
         scanned_matched += 1
 
@@ -796,7 +816,7 @@ def sync_from_csso_webapp(
         "scanned_matched": scanned_matched,
         "preserved_overrides": preserved_overrides,
         "marked_absent": marked_absent,
-        "total_seen_in_sheet": len(seen_ids),
+        "total_seen_in_sheet": len(incoming_marks),
     }
 
 
