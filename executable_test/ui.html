@@ -74,6 +74,8 @@
 
     <link rel="stylesheet" href="css/drawers.css" />
 
+    <link rel="stylesheet" href="css/attendance_editor.css" />
+
   </head>
 
   <body>
@@ -213,6 +215,26 @@
               <span aria-hidden="true">📂</span>
 
               <span class="nav-btn-label">Workspaces</span>
+
+            </button>
+
+            <button
+
+              class="nav-btn"
+
+              id="btnAttendanceLedger"
+
+              onclick="openAttendanceEditorModal()"
+
+              title="In-App Attendance Sheet Editor, QR Scanner &amp; Sheet Sync"
+
+              aria-label="Open Attendance Log Editor"
+
+            >
+
+              <span aria-hidden="true">📋</span>
+
+              <span class="nav-btn-label">Attendance</span>
 
             </button>
 
@@ -4372,6 +4394,36 @@
 
               </p>
 
+            </div>
+
+            <div style="margin-bottom: 12px">
+              <p style="font-weight: 700; color: var(--text-primary)">
+                Q: Can I log and edit attendance (P / A / L / E) inside the app without opening Word or Excel?
+              </p>
+              <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px; line-height: 1.5">
+                Yes! Click <strong>📋 Attendance</strong> in the top bar. All attendance records are saved in a local offline SQLite ledger (<code>%APPDATA%/CVSU_Generators/attendance/ledger.db</code>). Click any student cell to cycle <code>P</code> (Present), <code>L</code> (Late), <code>A</code> (Absent), or <code>E</code> (Excused), use bulk marking or desktop QR scanning, and click <strong>Export Filled .docx</strong> to generate the official CvSU attendance sheet with marks and monthly tallies already populated.
+              </p>
+            </div>
+
+            <div style="margin-bottom: 12px">
+              <p style="font-weight: 700; color: var(--text-primary)">
+                Q: How can other instructors set up their own Google Sheet &amp; Phone QR Attendance workflow (without GitHub)?
+              </p>
+              <ol style="padding-left: 20px; font-size: 13px; color: var(--text-secondary); margin-top: 4px; line-height: 1.5">
+                <li>Make your own copy of the CSSO Attendance Google Sheet template (copies all tabs and bound Apps Script into your own Drive with zero shared data).</li>
+                <li>Open <strong>📋 Attendance → 🔗 Instructor Setup &amp; Links</strong> and click <strong>Export Roster CSV for Google Sheet</strong>, then paste your class into the <code>Roster</code> tab and set your own <code>USHER_PIN</code> in <code>Config</code>.</li>
+                <li>Deploy Apps Script as a Web App (<code>Execute as: Me</code>, <code>Who has access: Anyone</code>), paste your <code>/exec</code> URL into CvSU Gen, and click <strong>Generate Shareable Links</strong>.</li>
+                <li>Send the <strong>Student QR Pass Link</strong> to your class (students generate and cache their own QR pass offline on their phones), scan them on your phone using the <strong>Phone Scanner Link</strong> (offline-first queue), and click <strong>Fetch from Sheet</strong> in CvSU Gen anytime to merge scans into your offline ledger (preserving manual <code>L</code>/<code>E</code> overrides; your <code>USHER_PIN</code> is never saved to disk).</li>
+              </ol>
+            </div>
+
+            <div style="margin-bottom: 12px">
+              <p style="font-weight: 700; color: var(--text-primary)">
+                Q: Why do the Phone Scanner and Student QR Pass links use a standalone HTTPS portal (<code>?api=...</code>) instead of opening the Google Apps Script <code>/exec</code> URL directly?
+              </p>
+              <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px; line-height: 1.5">
+                Google Apps Script <code>HtmlService</code> wraps pages in nested sandboxed iframes that block mobile rear-camera access (<code>getUserMedia</code>) in Chrome/Safari and prevent Service Worker offline caching. The static HTTPS portal solves both issues (full camera access + offline app shell + instant local scan queue) while still communicating directly with <em>your</em> private <code>/exec</code> backend and Google Sheet — zero student data is shared across instructors.
+              </p>
             </div>
 
 
@@ -9642,6 +9694,218 @@
 
 
 
+    <!-- ── In-App Attendance Sheet Editor & QR Scanner Modal ─────────────── -->
+    <div
+      id="modalAttendanceEditorBackdrop"
+      class="modal-backdrop-custom att-modal-backdrop d-none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="attEditorTitle"
+      onclick="if (event.target === this) closeAttendanceEditorModal();"
+    >
+      <div class="att-editor-modal">
+        <div class="att-editor-header">
+          <div>
+            <h2 id="attEditorTitle" style="margin: 0; font-size: 1.15rem">
+              Attendance Sheet Editor &amp; QR Scanner
+            </h2>
+            <p style="margin: 2px 0 0; font-size: 0.8rem; color: var(--text-secondary)">
+              Offline-first P / A / L / E ledger — click cells to cycle marks, scan student QR passes, sync from sheets, or export filled .docx.
+            </p>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center">
+            <button
+              type="button"
+              class="btn-primary btn-sm"
+              id="btnExportFilledAttendance"
+              onclick="exportFilledAttendanceDocx()"
+            >
+              Export Filled .docx
+            </button>
+            <button
+              type="button"
+              class="nav-btn"
+              onclick="closeAttendanceEditorModal()"
+              aria-label="Close Attendance Editor"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div class="att-editor-toolbar">
+          <select
+            id="attSectionSelect"
+            class="input-select"
+            aria-label="Select Section"
+            onchange="onAttendanceSectionChange(this.value)"
+            style="min-width: 240px"
+          >
+            <option value="">Loading sections…</option>
+          </select>
+
+          <input
+            type="date"
+            id="attSessionDateInput"
+            class="input-field"
+            aria-label="Session Date"
+            style="width: 155px"
+          />
+          <button type="button" class="btn-secondary btn-sm" onclick="addAttendanceDateColumn()">
+            + Add Date
+          </button>
+
+          <button type="button" class="btn-secondary btn-sm" onclick="bulkMarkCurrentSession('P', false)">
+            Mark All P
+          </button>
+          <button type="button" class="btn-secondary btn-sm" onclick="bulkMarkCurrentSession('A', true)">
+            Unmarked → A
+          </button>
+
+          <button type="button" class="btn-secondary btn-sm" onclick="toggleAttendanceQrPanel()">
+            📷 QR Scanner
+          </button>
+          <button type="button" class="btn-secondary btn-sm" onclick="showSectionQrPassTokens()">
+            🪪 QR Passes
+          </button>
+
+          <input
+            type="search"
+            id="attStudentSearchInput"
+            class="input-field"
+            placeholder="Filter student name or ID…"
+            aria-label="Filter students"
+            oninput="onAttendanceSearchInput(this.value)"
+            style="margin-left: auto; min-width: 180px"
+          />
+        </div>
+
+        <div class="att-sync-bar">
+          <strong style="font-size: 0.8rem">Google Sheet Sync:</strong>
+          <input
+            type="url"
+            id="attRemoteSyncUrl"
+            class="input-field"
+            placeholder="Paste your Apps Script /exec URL (or published Google Sheet CSV URL)…"
+            aria-label="Google Sheet Web App or CSV URL"
+            style="flex: 1; min-width: 220px"
+          />
+          <input
+            type="password"
+            id="attCssoPinInput"
+            class="input-field"
+            placeholder="USHER_PIN (for /exec)"
+            aria-label="CSSO Usher PIN"
+            autocomplete="off"
+            style="width: 145px"
+          />
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.78rem; cursor: pointer">
+            <input type="checkbox" id="attMarkUnseenAbsent" />
+            Unscanned → A
+          </label>
+          <button type="button" class="btn-primary btn-sm" onclick="syncAttendanceFromRemoteUrl()">
+            Fetch from Sheet
+          </button>
+          <button type="button" class="btn-secondary btn-sm" onclick="syncAttendanceFromLocalSheet()">
+            Import File
+          </button>
+          <button type="button" class="btn-secondary btn-sm" onclick="toggleInstructorSetupPanel()">
+            🔗 Instructor Setup &amp; Links
+          </button>
+        </div>
+
+        <div id="attInstructorSetupPanel" class="att-setup-panel d-none">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+            <strong style="font-size: 0.86rem">Reproducible Multi-Instructor Setup (Zero GitHub, Offline-First Phones)</strong>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <button type="button" class="btn-secondary btn-sm" onclick="exportAttendanceRosterCsv()">
+                Export Roster CSV for Google Sheet
+              </button>
+              <button type="button" class="btn-primary btn-sm" onclick="refreshInstructorPortalLinks()">
+                Generate Shareable Links
+              </button>
+            </div>
+          </div>
+          <ol class="att-setup-steps">
+            <li>Make your own copy of the CSSO Attendance Google Sheet template (copies tabs + bound Apps Script to your own Drive).</li>
+            <li>Click <strong>Export Roster CSV</strong> above and paste your class into the <code>Roster</code> tab, then set your <code>USHER_PIN</code> in <code>Config</code>.</li>
+            <li>Deploy Apps Script as Web App (<code>Execute as: Me</code>, <code>Who has access: Anyone</code>) and paste your <code>/exec</code> URL above.</li>
+            <li>Share the generated <strong>Student QR Pass Portal</strong> link with your class (students generate &amp; cache their own QR offline) and open the <strong>Phone Scanner</strong> link on your phone to scan offline-first. Then click <strong>Fetch from Sheet</strong> here anytime.</li>
+          </ol>
+          <div class="att-qr-row">
+            <label for="attPortalBaseUrl" style="font-size: 0.78rem">Portal Base URL:</label>
+            <input
+              type="url"
+              id="attPortalBaseUrl"
+              class="input-field"
+              value="https://drinkboooz.github.io/CVSU-CSSO-ATTENDANCE"
+              aria-label="Standalone HTTPS Portal Base URL"
+              style="flex: 1; min-width: 240px"
+            />
+          </div>
+          <div id="attGeneratedLinksBox" class="att-links-box d-none">
+            <div class="att-qr-row">
+              <span style="font-size: 0.78rem; min-width: 140px"><strong>Student QR Pass Link:</strong></span>
+              <input type="text" id="attStudentPassLinkOut" class="input-field" readonly style="flex: 1" />
+              <button type="button" class="btn-secondary btn-sm" onclick="copyTextField('attStudentPassLinkOut', 'Student Pass link')">Copy</button>
+            </div>
+            <div class="att-qr-row">
+              <span style="font-size: 0.78rem; min-width: 140px"><strong>Phone Scanner Link:</strong></span>
+              <input type="text" id="attPhoneScannerLinkOut" class="input-field" readonly style="flex: 1" />
+              <button type="button" class="btn-secondary btn-sm" onclick="copyTextField('attPhoneScannerLinkOut', 'Phone Scanner link')">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="attQrPanel" class="att-qr-panel d-none">
+          <div style="display: flex; flex-direction: column; gap: 6px; align-items: center">
+            <video id="attQrVideo" class="att-qr-video d-none" playsinline muted></video>
+            <canvas id="attQrCanvas" class="d-none"></canvas>
+            <span id="attQrCameraStatus" style="font-size: 0.75rem; color: var(--text-secondary)">
+              Camera stopped
+            </span>
+          </div>
+          <div class="att-qr-controls">
+            <div class="att-qr-row">
+              <button type="button" class="btn-primary btn-sm" onclick="startAttendanceQrCamera()">
+                Start Camera
+              </button>
+              <button type="button" class="btn-secondary btn-sm" onclick="stopAttendanceQrCamera()">
+                Stop Camera
+              </button>
+              <label for="attQrMarkStatus" style="font-size: 0.8rem">Record as:</label>
+              <select id="attQrMarkStatus" class="input-select" style="width: 120px">
+                <option value="P" selected>P — Present</option>
+                <option value="L">L — Late</option>
+                <option value="E">E — Excused</option>
+              </select>
+            </div>
+            <div class="att-qr-row">
+              <input
+                type="text"
+                id="attQrManualInput"
+                class="input-field"
+                placeholder="USB scanner input or Student ID (press Enter)…"
+                aria-label="QR payload or Student ID"
+                onkeydown="if (event.key === 'Enter') { event.preventDefault(); submitAttendanceQrInput(); }"
+                style="flex: 1"
+              />
+              <button type="button" class="btn-primary btn-sm" onclick="submitAttendanceQrInput()">
+                Check In
+              </button>
+            </div>
+            <div id="attQrLastResult" class="att-qr-feedback">Ready to scan.</div>
+          </div>
+        </div>
+
+        <div id="attQrPassList" class="att-qr-pass-list d-none"></div>
+
+        <div id="attMatrixContainer" class="att-matrix-scroll">
+          <div class="att-empty-state">Select a section to view or edit attendance.</div>
+        </div>
+      </div>
+    </div>
+
     <!-- ── JavaScript Application Logic ────────────────────────────────── -->
 
     
@@ -9675,6 +9939,10 @@
     <script src="js/template_sets.js"></script>
 
     <script src="js/workspaces.js"></script>
+
+    <script src="js/vendor/jsQR.js"></script>
+
+    <script src="js/attendance_editor.js"></script>
 
     <script src="js/app.js"></script>
 
