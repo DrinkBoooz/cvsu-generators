@@ -27,6 +27,7 @@ IMPORT_TO_DIST = {
     "playwright": "playwright",
     "PyInstaller": "pyinstaller",
     "Microsoft": "pythonnet",
+    "pypdf": "pypdf",
 }
 
 INTERNAL_MODULE_NAMES = {
@@ -39,7 +40,7 @@ INTERNAL_MODULE_NAMES = {
     "document_generator", "ceit_directory", "excel_utils", "logger",
     "recipe_validator", "base", "generation", "dnd", "template_set",
     "template_role_detector", "field_resolver", "template_set_manager",
-    "docx_grid_table", "template_analyzer", "dynamic_renderer",
+    "docx_grid_table", "template_analyzer", "dynamic_renderer", "main",
 }
 
 
@@ -241,6 +242,7 @@ def test_production_runtime_manifest_coverage():
     assert runtime_pins["lxml"] == "6.1.1"
     assert runtime_pins["openpyxl"] == "3.1.5"
     assert runtime_pins["xlrd"] == "2.0.2"
+    assert runtime_pins["pypdf"] == "6.21.3"
 
 
 def test_test_manifest_contents():

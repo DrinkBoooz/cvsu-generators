@@ -4,7 +4,7 @@
 .DESCRIPTION
     Creates a dedicated Code Signing certificate in Cert:\CurrentUser\My,
     trusts it locally in Cert:\CurrentUser\Root, and exports the public
-    certificate (DanJosephOrtega_CvSU.cer) for distribution to faculty/colleagues.
+    certificate (DrinkBooozCer.cer) for distribution to faculty/colleagues.
 #>
 
 [CmdletBinding()]
@@ -12,11 +12,11 @@ param(
     [switch]$Force
 )
 
-$publisherName = "Dan Joseph Ortega"
+$publisherName = "DrinkBoooz"
 $organization  = "Cavite State University"
 $ou            = "CvSU Main - Indang Campus"
 $friendlyName  = "CvSU Document Generator - $publisherName"
-$cerFileName   = "DanJosephOrtega_CvSU.cer"
+$cerFileName   = "DrinkBooozCer.cer"
 $cerOutputPath = Join-Path $PSScriptRoot $cerFileName
 
 Write-Host "========================================================" -ForegroundColor Cyan

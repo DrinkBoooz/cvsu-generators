@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CvSU Classroom QR Scanner (P/A/L/E)</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="card">
+        <div class="row" style="justify-content: space-between">
+          <div>
+            <h1 id="classTitle">CvSU Classroom Scanner</h1>
+            <p id="classSubtitle">Offline-First P / A / L / E Attendance</p>
+          </div>
+          <span id="syncBadge" class="badge">Not logged in</span>
+        </div>
+      </header>
+
+      <section id="loginCard" class="card">
+        <h2>Instructor Login</h2>
+        <div id="apiErrorBox" class="status-box status-err d-none"></div>
+        <div>
+          <label for="pinInput">Instructor PIN (USHER_PIN)</label>
+          <input id="pinInput" type="password" inputmode="numeric" placeholder="Enter 6+ digit PIN" autocomplete="off" />
+        </div>
+        <div>
+          <label for="labelInput">Instructor / Device Label</label>
+          <input id="labelInput" type="text" placeholder="e.g. Prof. Ortega (Phone)" value="Instructor" />
+        </div>
+        <button id="loginBtn" class="primary" type="button">Sign In &amp; Sync Roster</button>
+      </section>
+
+      <section id="scannerCard" class="card d-none">
+        <div class="row">
+          <div>
+            <label for="sessionDateInput">Session Date</label>
+            <input id="sessionDateInput" type="date" />
+          </div>
+          <div id="sessionTypeWrap">
+            <label>Class Session Type</label>
+            <div class="pill-group">
+              <button id="btnTypeLec" type="button" class="pill-btn active-type">LEC</button>
+              <button id="btnTypeLab" type="button" class="pill-btn">LAB</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label>Attendance Mark (P / A / L / E)</label>
+          <div class="pill-group">
+            <button type="button" class="pill-btn active-p" data-mark="P">P</button>
+            <button type="button" class="pill-btn" data-mark="L">L</button>
+            <button type="button" class="pill-btn" data-mark="E">E</button>
+            <button type="button" class="pill-btn" data-mark="A">A</button>
+          </div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer">
+          <input id="verifyIdToggle" type="checkbox" checked style="width: auto" />
+          Verify physical School ID before recording
+        </label>
+
+        <div id="qrReader"></div>
+
+        <div class="row">
+          <button id="startCamBtn" class="primary" type="button">Start Camera</button>
+          <button id="stopCamBtn" type="button">Stop Camera</button>
+          <button id="syncNowBtn" type="button">Sync Queue</button>
+        </div>
+
+        <div id="confirmCard" class="card d-none" style="background: #0f172a">
+          <strong id="confirmName">Student Name</strong>
+          <p id="confirmMeta">Student ID • Section • Mark</p>
+          <div class="row">
+            <button id="confirmOkBtn" class="primary" type="button">✓ Confirm &amp; Record</button>
+            <button id="confirmCancelBtn" class="danger" type="button">✕ Cancel</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <input id="manualIdInput" type="text" placeholder="Manual Check-In: Student ID" />
+          <button id="manualSubmitBtn" type="button" style="flex: 0 0 auto">Record</button>
+        </div>
+
+        <div id="scanFeedback" class="status-box">Ready to scan.</div>
+      </section>
+    </main>
+
+    <script src="vendor/html5-qrcode.min.js"></script>
+    <script src="config.js"></script>
+    <script src="common.js"></script>
+    <script src="scanner.js"></script>
+  </body>
+</html>

@@ -147,6 +147,7 @@ window.__mockResponses = {
 
 const rawMockApi = {
     activate_template_set: async (id) => ({ status: "success", active_set_id: id }),
+    apply_roster_diff: async (k, p) => ({ status: "success", class_key: k, count: 1, validation: [] }),
     browse_custom_template: async () => window.__mockResponses.browse_custom_template,
     browse_output: async () => window.__mockResponses.browse_output,
     browse_rosters: async (cfg) => window.__mockResponses.browse_rosters,
@@ -158,34 +159,55 @@ const rawMockApi = {
     create_template_set: async (name, desc, fallback) => ({ status: "success", set_id: "mock_set" }),
     delete_custom_template: async (id, e) => ({ status: "success" }),
     delete_template_set: async (id) => ({ status: "success" }),
+    delete_workspace: async (id) => ({ status: "success", deleted_id: id }),
     detect_classes: async (cfg) => window.__mockResponses.detect_classes,
     duplicate_template_set: async (id, name) => ({ status: "success", set_id: "mock_dup" }),
+    export_org_preset: async (path, data) => ({ status: "success" }),
     export_parser_config: async () => ({ status: "success" }),
     export_template_set: async (id, path) => ({ status: "success", export_path: path }),
     export_user_preferences: async () => ({ status: "success" }),
+    export_workspace_file: async (path, id) => ({ status: "success", file_path: path || "mock.cvsu-workspace.json" }),
     get_active_template_set: async () => window.__mockResponses.get_active_template_set || { set_id: "builtin_cvsu" },
+    get_calendar_config: async () => ({ default_mode: "OMIT_COLUMN", rules: [], exceptions: [], overrides: {} }),
+    get_calendar_presets: async () => ([
+        { id: "cvsu_indang_2026_sem1", name: "CvSU Main (Indang) — 1st Semester 2026-2027 (Aug–Oct Verified)", count: 15 }
+    ]),
     get_ceit_prefix_directory: async () => ({ prefixes: {}, departments: {} }),
     get_custom_templates: async () => window.__mockResponses.get_custom_templates || [],
+    get_generation_progress: async () => ({ status: "idle", current_index: 0, total_count: 0, percent: 0, current_file_label: "", current_class: "", error: null }),
+    get_org_preset: async () => ({ version: "1.0", campus: "Main Campus", signatories: [] }),
     get_parser_config: async () => ({ prefixes: {}, lab_courses: [] }),
     get_recent_logs: async (l) => "No log entries found.",
-    get_template_sets: async () => window.__mockResponses.get_template_sets || [],
+    get_template_grid_preview: async (path, max_rows) => ({ status: "success", preview: { tables: [] } }),
+    get_template_sets: async () => window.__mockResponses.get_template_sets || ({ status: "success", template_sets: [], active_set_id: "builtin_cvsu" }),
     get_user_preferences: async (meta) => window.__mockResponses.get_user_preferences || (meta ? { version: "1.0", theme: "dark", accessibility: { motion: "system", transparency: "system" }, _persisted: true } : { version: "1.0", theme: "dark", accessibility: { motion: "system", transparency: "system" } }),
     handle_dropped_custom_template: async (f) => ({ status: "success" }),
     handle_dropped_rosters: async (f, cfg) => window.__mockResponses.handle_dropped_rosters || window.__mockResponses.browse_rosters,
     handle_dropped_schedule: async (f) => window.__mockResponses.browse_schedule,
+    import_calendar_ics: async (path) => ({ status: "success", exceptions: [] }),
+    import_org_preset: async (path) => ({ status: "success", preset: { version: "1.0", campus: "Main Campus", signatories: [] } }),
     import_parser_config: async () => ({ status: "success" }),
     import_template_set: async (path) => ({ status: "success", set_id: "imported_set" }),
     import_user_preferences: async () => ({ status: "success" }),
+    import_workspace_file: async (path) => ({ status: "success", workspace: { name: "Mock Workspace" } }),
     inspect_custom_template: async (p) => window.__mockResponses.inspect_custom_template || { status: "error", message: "Not implemented" },
     inspect_roster: async (p, o) => window.__mockResponses.inspect_roster || { status: "ok", format: "excel", raw_rows: [], available_columns: [] },
     inspect_schedule: async (p) => window.__mockResponses.inspect_schedule || null,
     inspect_template_set_files: async (paths) => window.__mockResponses.inspect_template_set_files || { results: [] },
+    list_workspaces: async () => window.__mockResponses.list_workspaces || [],
+    load_calendar_preset: async (id) => ({ status: "success", preset_id: id, count: 15, exceptions: [] }),
+    load_workspace: async (id) => ({ status: "success", workspace: { name: "Mock Workspace", id: id } }),
     open_file: async (f) => ({ status: "success" }),
     open_log_folder: async () => ({ status: "success" }),
     open_output_folder: async (f) => ({ status: "success" }),
+    parse_calendar_announcement: async (text, year) => ({ status: "success", exceptions: [] }),
+    preview_calendar_dates: async (params) => ({ status: "success", dates: [] }),
+    preview_roster_diff: async (k, p) => ({ status: "success", class_key: k, diff: { has_changes: false, added: [], removed: [], modified: [], unchanged: [] } }),
+    preview_sample_document: async (payload) => ({ status: "success", student_count: 25, active_font_pt: "8pt", resolved_slots: {}, sample_roster_rows: [] }),
     remove_roster: async (p, cfg) => window.__mockResponses.remove_roster || { count: 0, rosters: [], validation: [] },
     reset_parser_config: async () => ({ status: "success" }),
     reset_user_preferences: async () => ({ status: "success" }),
+    reveal_in_explorer: async (f) => ({ status: "success" }),
     run_generation: async (...args) => {
         if (window.__mockResponses.run_generation_sync_throw) {
             throw new Error(window.__mockResponses.run_generation_sync_throw);
@@ -193,8 +215,8 @@ const rawMockApi = {
         if (window.__mockResponses.run_generation_reject) {
             throw new Error(window.__mockResponses.run_generation_reject);
         }
-        if (args.length !== 5) {
-            throw new TypeError(`run_generation expected 5 args, got ${args.length}`);
+        if (args.length !== 5 && args.length !== 6) {
+            throw new TypeError(`run_generation expected 5 or 6 args, got ${args.length}`);
         }
         const [to, do_, sc, ee, rc] = args;
         if (typeof to !== "object" || to === null || Array.isArray(to)) {
@@ -214,11 +236,30 @@ const rawMockApi = {
         }
         return window.__mockResponses.run_generation;
     },
+    save_calendar_config: async (cfg) => ({ status: "success" }),
     save_custom_template: async (p, t, s, r) => window.__mockResponses.save_custom_template || { status: "success" },
+    save_org_preset: async (data) => ({ status: "success" }),
     save_parser_config: async (cfg) => ({ status: "success" }),
     save_template_set: async (id, data) => ({ status: "success" }),
+    save_template_slot_overrides: async (path, overrides) => ({ status: "success", overrides_count: Object.keys(overrides || {}).length }),
     save_user_preferences: async (prefs) => ({ status: "success" }),
+    save_workspace: async (name, data) => ({ status: "success", workspace: { name: name } }),
     set_template_set_fallback: async (id, fallback) => ({ status: "success" }),
+    smart_ingest_files: async (paths) => ({ status: "success", classified_items: [], applied_actions: [], summary: {} }),
+    bulk_mark_attendance_session: async (k, d, s, o) => ({ ok: true, updated: 0 }),
+    export_attendance_roster_csv: async (k) => ({ ok: true, count: 0, output_path: "" }),
+    export_filled_attendance_docx: async (k) => ({ ok: true, output_path: "" }),
+    get_attendance_ledger: async (k, dates) => ({ ok: true, ledger: { section: {}, students: [], dates: [], records: {}, summaries: {} }, sync_url: "", event_id: "" }),
+    get_instructor_portal_links: async (u, b) => ({ ok: true, student_pass_url: "", scanner_url: "" }),
+    get_section_qr_passes: async (k) => ({ ok: true, passes: [], event_id: "" }),
+    list_attendance_sections: async () => ({ ok: true, sections: [] }),
+    record_attendance_qr_scan: async (k, p, d, s, m) => ({ ok: true, duplicate: false }),
+    set_attendance_mark: async (k, sid, d, s) => ({ ok: true }),
+    sync_attendance_from_csso_sheet: async (k, u, pin, d, m) => ({ ok: true, scanned_matched: 0, marked_absent: 0 }),
+    sync_attendance_from_remote_url: async (k, u, d) => ({ ok: true, updated: 0 }),
+    sync_attendance_from_sheet_dialog: async (k, d) => ({ ok: false, cancelled: true }),
+    sync_attendance_from_sheet_path: async (k, p, d) => ({ ok: true, updated: 0 }),
+    sync_classes_to_attendance_ledger: async (cls) => ({ ok: true, synced: [], errors: [], sections: [] }),
     toggle_custom_template: async (id, e) => ({ status: "success" }),
     update_template_set: async (id, data) => ({ status: "success" }),
     validate_rosters: async (cfg) => []
@@ -294,37 +335,52 @@ def expect_toast(page, title_text: str, toast_type: str = None):
 
 def complete_steps_1_to_5(page):
     """
-    Executes and milestone-gates Steps 1 through 5 through user actions.
+    Executes and milestone-gates Steps 1 through 5 through user actions
+    across the single-active-stage navigation ribbon.
     Asserts intermediate milestone states to isolate any workflow breakdowns.
     """
     # Step 1: Browse Schedule
+    page.click("#chipStep1")
+    expect(page.locator("#cardStep1")).to_be_visible()
+    expect(page.locator("#cardStep2")).to_be_hidden()
     page.click("#scheduleDropzone")
     expect_step_ready(page, 1, True)
     expect(page.locator("#scheduleFilename")).to_have_text("Instructor_Schedule.xlsx")
     expect(page.locator("#instructorBanner")).to_be_visible()
 
     # Step 2: Browse Rosters
+    page.click("#chipStep2")
+    expect(page.locator("#cardStep2")).to_be_visible()
+    expect(page.locator("#cardStep1")).to_be_hidden()
     page.click("#rostersDropzone")
     expect_step_ready(page, 2, True)
     expect(page.locator("#rosterRowsContainer .roster-row")).to_have_count(2)
 
     # Step 3: Class Detection & Package Selection
+    page.click("#chipStep3")
+    expect(page.locator("#cardStep3")).to_be_visible()
     expect_step_ready(page, 3, True)
     expect(page.locator("#classesSection")).to_be_visible()
     expect(page.locator(".class-card")).to_have_count(2)
 
     # Step 4: Semester Dates (Optional)
+    page.click("#chipStep4")
+    expect(page.locator("#cardStep4")).to_be_visible()
     page.fill("#startDate", "2026-01-15")
     page.fill("#endDate", "2026-05-30")
     expect(page.locator("#startDate")).to_have_value("2026-01-15")
     expect(page.locator("#endDate")).to_have_value("2026-05-30")
 
     # Step 5: Target Output Path
+    page.click("#chipStep5")
+    expect(page.locator("#cardStep5")).to_be_visible()
     page.click("button:has-text('Browse Path')")
     expect_step_ready(page, 5, True)
     expect(page.locator("#outputDisplay")).to_have_value("C:/CvSU/Output")
 
     # Step 6 Readiness Milestone
+    page.click("#chipStep6")
+    expect(page.locator("#cardStep6")).to_be_visible()
     expect_step_ready(page, 6, True)
     expect(page.locator("#processBtn")).to_be_enabled()
 
@@ -371,6 +427,7 @@ def test_playwright_e2e_happy_path_workflow(app_page):
     assert sched_calls[0]["args"] == []
 
     # 3. Step 2: Select Rosters
+    page.click("#chipStep2")
     page.click("#rostersDropzone")
     expect_step_ready(page, 2, True)
     expect(page.locator("#rosterRowsContainer .roster-row")).to_have_count(2)
@@ -381,6 +438,7 @@ def test_playwright_e2e_happy_path_workflow(app_page):
     assert len(roster_calls) == 1
 
     # 4. Step 3: Class Detection & Packages
+    page.click("#chipStep3")
     expect_step_ready(page, 3, True)
     expect(page.locator("#classesSection")).to_be_visible()
     expect(page.locator("#classesCountDisplay")).to_have_text("2")
@@ -391,8 +449,10 @@ def test_playwright_e2e_happy_path_workflow(app_page):
     assert len(detect_calls) >= 1
 
     # 5. Step 4 & 5: Dates & Output Folder
+    page.click("#chipStep4")
     page.fill("#startDate", "2026-01-15")
     page.fill("#endDate", "2026-05-30")
+    page.click("#chipStep5")
     page.click("button:has-text('Browse Path')")
     expect_step_ready(page, 5, True)
     expect(page.locator("#outputDisplay")).to_have_value("C:/CvSU/Output")
@@ -401,6 +461,7 @@ def test_playwright_e2e_happy_path_workflow(app_page):
     assert len(output_calls) == 1
 
     # 6. Readiness Verification
+    page.click("#chipStep6")
     expect_step_ready(page, 6, True)
     expect(page.locator("#connector1to2")).to_have_class(re.compile(r"\bready\b"))
     expect(page.locator("#connector2to3")).to_have_class(re.compile(r"\bready\b"))
@@ -419,8 +480,9 @@ def test_playwright_e2e_happy_path_workflow(app_page):
 
     # Assert exact structured API arguments and validate schema
     args = gen_calls[0]["args"]
-    assert len(args) == 5
-    type_overrides, date_overrides, selected_classes, enabled_engines, roster_configs = args
+    assert len(args) == 6
+    type_overrides, date_overrides, selected_classes, enabled_engines, roster_configs, export_pdf = args
+    assert export_pdf is False
     assert type_overrides == {"cls_1": "lecture_lab", "cls_2": "lecture_only"}
     assert date_overrides == {
         "startYear": 2026, "startMonth": 1, "startDay": 15,
@@ -561,7 +623,8 @@ def test_playwright_failure_path_no_packages_selected(app_page):
     page = app_page
     complete_steps_1_to_5(page)
 
-    # Uncheck all three packages
+    # Switch to Stage 3 and uncheck all three packages
+    page.click("#chipStep3")
     page.uncheck("#checkAttendance")
     page.uncheck("#checkCeit")
     page.uncheck("#checkGrades")
@@ -583,7 +646,8 @@ def test_playwright_edge_case_duplicate_files(app_page):
     """
     page = app_page
 
-    # 1. Ingest duplicate roster paths (same absolute path)
+    # 1. Ingest duplicate roster paths (same absolute path) on Stage 2
+    page.click("#chipStep2")
     dup_response = {
         "cancelled": False,
         "count": 1,
@@ -629,7 +693,8 @@ def test_playwright_edge_case_duplicate_files(app_page):
     assert page.evaluate("() => state.rosters.length") == 2
     expect(page.locator("#rosterRowsContainer .roster-row")).to_have_count(2)
 
-    # 3. Schedule Reset Button
+    # 3. Schedule Reset Button on Stage 1
+    page.click("#chipStep1")
     page.click("#scheduleDropzone")  # load schedule first
     expect_step_ready(page, 1, True)
     expect(page.locator("#btnResetSchedule")).to_be_visible()
@@ -746,8 +811,8 @@ def test_playwright_failure_path_generation_failure(app_page):
     gen_calls = get_api_calls(page, "run_generation")
     assert len(gen_calls) == 3, "Retry must dispatch third run_generation call"
     third_call_args = gen_calls[2]["args"]
-    assert len(third_call_args) == 5
-    _, _, _, _, retried_roster_configs = third_call_args
+    assert len(third_call_args) == 6
+    _, _, _, _, retried_roster_configs, _ = third_call_args
     validate_roster_configs_schema(retried_roster_configs)
     assert retried_roster_configs == expected_multi_mappings
     active_token = page.evaluate("() => window._activeGenerationId")
@@ -876,3 +941,104 @@ def test_playwright_lifecycle_window_close_cleanup():
 
     app_errors = [e for e in uncaught_errors if not is_expected_teardown_msg(e)]
     assert app_errors == [], f"Unexpected application errors during teardown: {app_errors}"
+
+
+def test_playwright_single_active_stage_workbench_and_inspector(app_page):
+    """
+    Scenario 11: Hybrid Guided Batch Workbench & Single-Active-Stage Architecture.
+    Verifies:
+      1. Genuine single-active-stage visibility (only 1 .stage-panel visible at a time)
+         and 100% state preservation when switching back and forth across stages.
+      2. Stage 3 8-column batch matrix (.packages-matrix-table), verified student counts,
+         batch classification (#bulkClassTypeSelect + #btnApplyBulkType), and empty-selection guard.
+      3. On-demand privacy-conscious Section Inspector (#classInspectorDrawer) with
+         collapsed-by-default student disclosure (#inspectorStudentDisclosure) and zero gender display.
+    """
+    page = app_page
+
+    # 1. Verify only Stage 1 is initially visible
+    visible_stages = page.evaluate("""() => {
+        return Array.from(document.querySelectorAll('.stage-panel'))
+            .filter(el => window.getComputedStyle(el).display !== 'none')
+            .map(el => el.id);
+    }""")
+    assert visible_stages == ["cardStep1"]
+
+    # Complete steps 1 to 5 and verify state preservation across stage switches
+    complete_steps_1_to_5(page)
+
+    # Switch back to Stage 3 (Packages Batch Workbench)
+    page.click("#chipStep3")
+    visible_stages = page.evaluate("""() => {
+        return Array.from(document.querySelectorAll('.stage-panel'))
+            .filter(el => window.getComputedStyle(el).display !== 'none')
+            .map(el => el.id);
+    }""")
+    assert visible_stages == ["cardStep3"]
+
+    # 2. Verify 8-column class matrix headers and student counts
+    headers = page.locator("#packagesMatrixTable thead th")
+    expect(headers).to_have_count(8)
+    expect(page.locator("#card_cls_1")).to_contain_text("28 students")
+    expect(page.locator("#card_cls_2")).to_contain_text("32 students")
+
+    # Verify batch classification apply
+    page.select_option("#bulkClassTypeSelect", "lecture_only")
+    page.click("#btnApplyBulkType")
+    expect(page.locator("#type_cls_1")).to_have_value("lecture_only")
+    expect(page.locator("#type_cls_2")).to_have_value("lecture_only")
+
+    # Verify empty-selection guard blocks generation and prevents backend empty-list fallback
+    page.uncheck("#selectAllClasses")
+    expect_step_ready(page, 3, False)
+    expect_step_ready(page, 6, False)
+    page.evaluate("startGeneration()")
+    expect_toast(page, "No Classes Selected", "warning")
+    assert len(get_api_calls(page, "run_generation")) == 0
+
+    # Re-select all classes
+    page.check("#selectAllClasses")
+    expect_step_ready(page, 3, True)
+    expect_step_ready(page, 6, True)
+
+    # 3. Verify On-Demand Privacy-Conscious Section Inspector
+    page.evaluate("""() => {
+        window.__mockResponses.inspect_roster = {
+            status: "ok",
+            format: "excel",
+            raw_rows: [],
+            available_columns: [],
+            preview_students: [
+                { student_number: "202400101", name: "DELA CRUZ, JUAN (SYNTHETIC)", gender: "MALE" },
+                { student_number: "202400102", name: "SANTOS, MARIA (SYNTHETIC)", gender: "FEMALE" }
+            ]
+        };
+    }""")
+
+    page.click("#btnInspect_cls_1")
+    expect(page.locator("#classInspectorDrawer")).to_be_visible()
+    expect(page.locator("#inspCourseSec")).to_have_text("BSCS 1-1")
+    expect(page.locator("#inspStudentCount")).to_contain_text("28 Students")
+
+    # Student preview disclosure MUST be collapsed by default
+    is_open = page.evaluate("() => document.getElementById('inspectorStudentDisclosure').open")
+    assert is_open is False
+
+    # Expand student disclosure and verify synthetic records render without gender
+    page.click("#inspectorStudentDisclosure summary")
+    expect(page.locator("#inspectorStudentTbody tr")).to_have_count(2)
+    expect(page.locator("#inspectorStudentTbody")).to_contain_text("202400101")
+    expect(page.locator("#inspectorStudentTbody")).to_contain_text("DELA CRUZ, JUAN (SYNTHETIC)")
+    inspector_html = page.locator("#inspectorStudentTbody").inner_html()
+    assert "MALE" not in inspector_html and "FEMALE" not in inspector_html
+
+    # Close inspector
+    page.click("#btnCloseClassInspector")
+    expect(page.locator("#classInspectorDrawer")).to_be_hidden()
+
+    # Verify switching back to Stage 4 and Stage 5 preserved previously entered values
+    page.click("#chipStep4")
+    expect(page.locator("#startDate")).to_have_value("2026-01-15")
+    expect(page.locator("#endDate")).to_have_value("2026-05-30")
+    page.click("#chipStep5")
+    expect(page.locator("#outputDisplay")).to_have_value("C:/CvSU/Output")

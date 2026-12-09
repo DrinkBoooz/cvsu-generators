@@ -17,7 +17,7 @@ if (document.readyState === 'loading') {
   bootstrapApp();
 }
 
-window.addEventListener('pywebviewready', () => {
+function onBridgeReady() {
   console.log('CvSU Gen Desktop pywebview ready.');
   if (typeof syncInitialStateWithPython === 'function') {
     syncInitialStateWithPython();
@@ -25,5 +25,21 @@ window.addEventListener('pywebviewready', () => {
   if (typeof syncUserPreferencesWithNative === 'function') {
     syncUserPreferencesWithNative();
   }
-});
+  if (typeof loadWorkspaceListUI === 'function') {
+    loadWorkspaceListUI();
+  }
+  if (typeof loadTemplateSetsUI === 'function') {
+    loadTemplateSetsUI();
+  }
+  if (typeof loadCustomTemplatesUI === 'function') {
+    loadCustomTemplatesUI();
+  }
+}
 
+if (window.bridgeReadyPromise) {
+  window.bridgeReadyPromise.then(onBridgeReady);
+} else if (window.pywebview && window.pywebview.api) {
+  onBridgeReady();
+} else {
+  window.addEventListener('pywebviewready', onBridgeReady, { once: true });
+}

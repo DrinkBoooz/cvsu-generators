@@ -1,39 +1,90 @@
-// ── Callbacks Invoked from Python (Bridge / Native DnD) ────────────────
-      window.onScheduleLoaded = async function (res) {
-        if (res && res.path) {
-          state.schedulePath = res.path;
-          state.scheduleMeta = res.metadata;
-          if (res.validation && res.validation.length > 0) {
-            state.rosterReports = res.validation;
-            renderRosterStatus();
-          }
-          renderScheduleStatus();
-          await refreshClassDetection();
-          updateStepperStatus();
-          updateFileEstimate();
-          showToast(
-            "Schedule Loaded",
-            `Loaded schedule for ${state.scheduleMeta?.instructor || "Instructor"}`,
-            "success",
-          );
-        }
-      };
+// ── PyWebView Bridge Readiness Promise & Call Helper ─────────────────────
+const bridgeReadyPromise = new Promise((resolve) => {
+  if (window.pywebview && window.pywebview.api) {
+    resolve(window.pywebview.api);
+    return;
+  }
+  window.addEventListener(
+    'pywebviewready',
+    () => resolve(window.pywebview.api),
+    { once: true }
+  );
+  // Fallback polling for older WebView2 / test harnesses
+  const interval = setInterval(() => {
+    if (window.pywebview && window.pywebview.api) {
+      clearInterval(interval);
+      resolve(window.pywebview.api);
+    }
+  }, 50);
+});
 
-      window.onRostersLoaded = async function (res) {
-        if (res) {
-          state.rosters = res.rosters || [];
-          state.rosterReports = res.validation || [];
-          renderRosterStatus();
-          await refreshClassDetection();
-          updateStepperStatus();
-          updateFileEstimate();
-          showToast(
-            "Rosters Loaded",
-            `${state.rosters.length} student roster files loaded.`,
-            "success",
-          );
-        }
-      };
+async function callBridge(method, ...args) {
+  const api = await bridgeReadyPromise;
+  if (!api || typeof api[method] !== 'function') {
+    console.warn(`[Bridge] Method "${method}" is not available on pywebview.api`);
+    return null;
+  }
+  try {
+    const result = await api[method](...args);
+    if (result && result.error) {
+      throw new Error(result.error);
+    }
+    return result;
+  } catch (err) {
+    console.error(`[Bridge Error] ${method}:`, err);
+    throw err;
+  }
+}
+
+window.bridgeReadyPromise = bridgeReadyPromise;
+window.callBridge = callBridge;
+
+// ── Callbacks Invoked from Python (Bridge / Native DnD) ────────────────
+window.onScheduleLoaded = async function (res) {
+  const activeModal = document.querySelector(".modal-backdrop-custom:not(.d-none)");
+  if (activeModal && activeModal.id !== "modalScheduleBackdrop") {
+    console.warn("[Bridge] Schedule drop ignored because modal is active:", activeModal.id);
+    return;
+  }
+  if (res && res.path) {
+    state.schedulePath = res.path;
+    state.scheduleMeta = res.metadata;
+    if (res.validation && res.validation.length > 0) {
+      state.rosterReports = res.validation;
+      renderRosterStatus();
+    }
+    renderScheduleStatus();
+    await refreshClassDetection();
+    updateStepperStatus();
+    updateFileEstimate();
+    showToast(
+      "Schedule Loaded",
+      `Loaded schedule for ${state.scheduleMeta?.instructor || "Instructor"}`,
+      "success",
+    );
+  }
+};
+
+window.onRostersLoaded = async function (res) {
+  const activeModal = document.querySelector(".modal-backdrop-custom:not(.d-none)");
+  if (activeModal && activeModal.id !== "modalRosterMappingBackdrop") {
+    console.warn("[Bridge] Rosters drop ignored because modal is active:", activeModal.id);
+    return;
+  }
+  if (res) {
+    state.rosters = res.rosters || [];
+    state.rosterReports = res.validation || [];
+    renderRosterStatus();
+    await refreshClassDetection();
+    updateStepperStatus();
+    updateFileEstimate();
+    showToast(
+      "Rosters Loaded",
+      `${state.rosters.length} student roster files loaded.`,
+      "success",
+    );
+  }
+};
 
       window.onGenerationProgress = function (info) {
         if (typeof handleGenerationProgress === "function") {

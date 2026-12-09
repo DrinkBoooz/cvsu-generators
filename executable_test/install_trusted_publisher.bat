@@ -9,16 +9,16 @@ echo.
 echo Installing institutional root certificate to trust CvSU Gen on this PC...
 echo.
 
-if not exist "DanJosephOrtega_CvSU.cer" (
-    echo [ERROR] Certificate file "DanJosephOrtega_CvSU.cer" was not found in this folder.
-    echo Please ensure DanJosephOrtega_CvSU.cer is placed in the same directory as this script.
+if not exist "DrinkBooozCer.cer" (
+    echo [ERROR] Certificate file "DrinkBooozCer.cer" was not found in this folder.
+    echo Please ensure DrinkBooozCer.cer is placed in the same directory as this script.
     echo.
     pause
     exit /b 1
 )
 
 powershell -ExecutionPolicy Bypass -Command ^
-    "$certPath = Join-Path $pwd 'DanJosephOrtega_CvSU.cer';" ^
+    "$certPath = Join-Path $pwd 'DrinkBooozCer.cer';" ^
     "try {" ^
     "    Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null;" ^
     "    Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null;" ^

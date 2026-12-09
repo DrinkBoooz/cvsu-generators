@@ -9,12 +9,18 @@
 [CmdletBinding()]
 param(
     [string]$TargetPath = "",
-    [string]$SignerName = "Dan Joseph Ortega"
+    [string]$SignerName = "DrinkBoooz"
 )
 
 if ([string]::IsNullOrWhiteSpace($TargetPath)) {
     $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Definition }
-    $TargetPath = Join-Path $scriptDir "dist\CvSU Gen.exe"
+    $candidate1 = Join-Path $scriptDir "dist\CvSU Gen\CvSU Gen.exe"
+    $candidate2 = Join-Path $scriptDir "dist\CvSU Gen.exe"
+    if (Test-Path $candidate1) {
+        $TargetPath = $candidate1
+    } else {
+        $TargetPath = $candidate2
+    }
 }
 
 Write-Host "========================================================" -ForegroundColor Cyan
@@ -139,6 +145,6 @@ if ($sig.Status -eq "Valid") {
     Write-Host "========================================================" -ForegroundColor Yellow
     Write-Host " Signed with self-signed certificate ($($sig.StatusMessage))." -ForegroundColor Yellow
     Write-Host " To make Windows recognize it as fully trusted," -ForegroundColor Yellow
-    Write-Host " install DanJosephOrtega_CvSU.cer to Trusted Root." -ForegroundColor Yellow
+    Write-Host " install DrinkBooozCer.cer to Trusted Root." -ForegroundColor Yellow
     Write-Host "========================================================" -ForegroundColor Yellow
 }

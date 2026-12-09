@@ -380,6 +380,101 @@ def clone_student_row(template_row) -> etree._Element:
                     t.text = ""
     return row
 
+def _format_merged_column_header_cell(tc, tag: str, date_w: int):
+    """
+    Formats the top cell (Student 1) of a vertically merged non-working column.
+    Merges across all student rows via <w:vMerge w:val="restart"/>, vertically centered,
+    with vertical bottom-to-top text direction to ensure standard single-page attendance fit.
+    """
+    tcpr = tc.find(w("tcPr"))
+    if tcpr is None:
+        tcpr = etree.Element(w("tcPr"))
+        tc.insert(0, tcpr)
+
+    vmerge = tcpr.find(w("vMerge"))
+    if vmerge is None:
+        vmerge = etree.SubElement(tcpr, w("vMerge"))
+    vmerge.set(w("val"), "restart")
+
+    valign = tcpr.find(w("vAlign"))
+    if valign is None:
+        valign = etree.SubElement(tcpr, w("vAlign"))
+    valign.set(w("val"), "center")
+
+    text_dir = tcpr.find(w("textDirection"))
+    if text_dir is None:
+        text_dir = etree.SubElement(tcpr, w("textDirection"))
+    text_dir.set(w("val"), "btLr")
+
+    p = tc.find(w("p"))
+    if p is not None:
+        set_para_text(p, tag)
+        ppr = p.find(w("pPr"))
+        if ppr is None:
+            ppr = etree.Element(w("pPr"))
+            p.insert(0, ppr)
+        jc = ppr.find(w("jc"))
+        if jc is None:
+            jc = etree.SubElement(ppr, w("jc"))
+        jc.set(w("val"), "center")
+
+        spacing = ppr.find(w("spacing"))
+        if spacing is None:
+            spacing = etree.SubElement(ppr, w("spacing"))
+        spacing.set(w("before"), "0")
+        spacing.set(w("after"), "0")
+
+        for r in p.findall(w("r")):
+            rpr = r.find(w("rPr"))
+            if rpr is None:
+                rpr = etree.SubElement(r, w("rPr"))
+            if rpr.find(w("b")) is None:
+                etree.SubElement(rpr, w("b"))
+            sz = rpr.find(w("sz"))
+            if sz is None:
+                sz = etree.SubElement(rpr, w("sz"))
+            sz.set(w("val"), "18")  # 9pt
+            sz_cs = rpr.find(w("szCs"))
+            if sz_cs is None:
+                sz_cs = etree.SubElement(rpr, w("szCs"))
+            sz_cs.set(w("val"), "18")
+            color = rpr.find(w("color"))
+            if color is None:
+                color = etree.SubElement(rpr, w("color"))
+            color.set(w("val"), "4B5563")
+
+
+def _format_merged_column_continuation_cell(tc):
+    """
+    Formats continuation cells (Students 2 to 40) of a vertically merged column.
+    Declares <w:vMerge/> without a value to merge seamlessly into the header cell,
+    with zero text and zero paragraph margins to prevent vertical row stretching.
+    """
+    tcpr = tc.find(w("tcPr"))
+    if tcpr is None:
+        tcpr = etree.Element(w("tcPr"))
+        tc.insert(0, tcpr)
+
+    vmerge = tcpr.find(w("vMerge"))
+    if vmerge is None:
+        vmerge = etree.SubElement(tcpr, w("vMerge"))
+    vmerge.attrib.pop(w("val"), None)
+
+    p = tc.find(w("p"))
+    if p is not None:
+        set_para_text(p, "")
+        ppr = p.find(w("pPr"))
+        if ppr is not None:
+            spacing = ppr.find(w("spacing"))
+            if spacing is not None:
+                spacing.set(w("before"), "0")
+                spacing.set(w("after"), "0")
+
+
+def _format_stamp_cell(tc, tag: str, date_w: int):
+    """Formats attendance matrix cells for non-working stamped dates with font auto-scaling and centered alignment."""
+    _format_merged_column_header_cell(tc, tag, date_w)
+
 # ── Core builder ─────────────────────────────────────────────────────────────
 
 # ── Attendance Generator (Authoritative Recipe-Driven) ──────────────────────
@@ -419,12 +514,19 @@ class AttendanceGenerator:
         students: list,
         start_bound=None,
         end_bound=None,
+        calendar_resolver=None,
+        attendance_records=None,
     ) -> None:
         class_dates = get_class_dates_for_weekdays(
             months, year, weekdays, start_bound=start_bound, end_bound=end_bound
         )
         if not class_dates:
             raise EmptyDateError("No class dates found for the given months/year/weekdays.")
+
+        if calendar_resolver is not None:
+            class_dates, _ = calendar_resolver.filter_or_stamp_dates(class_dates, class_time_range=class_schedule)
+            if not class_dates:
+                raise EmptyDateError("No active class dates found after calendar resolution.")
 
         week_groups = dates_to_weeks(class_dates)
         n_weeks = len(week_groups)
@@ -656,10 +758,14 @@ class AttendanceGenerator:
             row1.append(lead_tc)
 
         # Region 2: Date / session region
+        column_dates = []
+        column_slots = []
         for wg in week_groups:
             week_dates = {dt.weekday(): dt for dt in wg}
             for session_idx, (day_idx, slot_label) in enumerate(schedule_meetings, 1):
                 dt = week_dates.get(day_idx)
+                column_dates.append(dt)
+                column_slots.append(slot_label)
                 day_num = str(dt.day) if dt is not None else ""
                 tc = copy.deepcopy(date_cell_template)
                 set_cell_width(tc, date_w)
@@ -769,12 +875,59 @@ class AttendanceGenerator:
                 tr.append(lead_tc)
 
             # Region 2: Date / session region
-            for _ in range(n_date_cols):
+            norm_stnum = re.sub(r"[^A-Z0-9]", "", str(stnum or "").strip().upper())
+            row_lec_absences = 0
+            row_lab_absences = 0
+            row_lates = 0
+            row_excused = 0
+            row_has_marks = False
+
+            for col_idx in range(n_date_cols):
                 tc = copy.deepcopy(att_cell_template)
                 set_cell_width(tc, date_w)
-                p = tc.find(w("p"))
-                if p is not None:
-                    set_para_text(p, "")
+                tag = ""
+                dt = column_dates[col_idx] if col_idx < len(column_dates) else None
+                slot_label = column_slots[col_idx] if col_idx < len(column_slots) else ""
+                if dt is not None and calendar_resolver is not None:
+                    res = calendar_resolver.resolve_date(dt, class_time_range=slot_label or class_schedule)
+                    if not res.is_working_session:
+                        tag = res.format_stamp_text() if hasattr(res, "format_stamp_text") else (res.display_tag or "Suspension")
+                if tag:
+                    if row_idx == 0:
+                        _format_merged_column_header_cell(tc, tag, date_w)
+                    else:
+                        _format_merged_column_continuation_cell(tc)
+                else:
+                    mark = ""
+                    if attendance_records and norm_stnum and dt is not None:
+                        iso_d = dt.isoformat()
+                        raw_mark = attendance_records.get((norm_stnum, iso_d)) or attendance_records.get((stnum, iso_d)) or ""
+                        mark = str(raw_mark).strip().upper()
+                        if mark in ("P", "A", "L", "E"):
+                            row_has_marks = True
+                            if mark == "A":
+                                if "LAB" in (slot_label or "").upper():
+                                    row_lab_absences += 1
+                                else:
+                                    row_lec_absences += 1
+                            elif mark == "L":
+                                row_lates += 1
+                            elif mark == "E":
+                                row_excused += 1
+                        else:
+                            mark = ""
+                    p = tc.find(w("p"))
+                    if p is not None:
+                        set_para_text(p, mark)
+                        if mark:
+                            ppr = p.find(w("pPr"))
+                            if ppr is None:
+                                ppr = etree.Element(w("pPr"))
+                                p.insert(0, ppr)
+                            jc = ppr.find(w("jc"))
+                            if jc is None:
+                                jc = etree.SubElement(ppr, w("jc"))
+                            jc.set(w("val"), "center")
                 tr.append(tc)
 
             # Region 3: Summary region
@@ -790,9 +943,23 @@ class AttendanceGenerator:
                 source_tc = orig_student_cells[sum_col]
                 tc = copy.deepcopy(source_tc)
                 set_cell_width(tc, wval)
+                summary_val = ""
+                if attendance_records and row_has_marks:
+                    sn = (sum_name or "").strip().upper()
+                    if sn == "LC" and row_lec_absences > 0:
+                        summary_val = str(row_lec_absences)
+                    elif sn == "LB" and row_lab_absences > 0:
+                        summary_val = str(row_lab_absences)
+                    elif sn in ("R", "REMARKS"):
+                        parts = []
+                        if row_lates > 0:
+                            parts.append(f"L:{row_lates}")
+                        if row_excused > 0:
+                            parts.append(f"E:{row_excused}")
+                        summary_val = " ".join(parts)
                 p = tc.find(w("p"))
                 if p is not None:
-                    set_para_text(p, "")
+                    set_para_text(p, summary_val)
                 tr.append(tc)
 
             attn_tbl.append(tr)
@@ -818,6 +985,8 @@ def build_attendance_sheet(
     start_bound=None,
     end_bound=None,
     recipe: Optional[ValidatedAttendanceTemplateRecipe] = None,
+    calendar_resolver=None,
+    attendance_records=None,
 ):
     """
     Public compatibility entrypoint.
@@ -842,6 +1011,8 @@ def build_attendance_sheet(
         students=students,
         start_bound=start_bound,
         end_bound=end_bound,
+        calendar_resolver=calendar_resolver,
+        attendance_records=attendance_records,
     )
 
 
@@ -857,7 +1028,7 @@ def get_default_template_path(has_lab: bool = False) -> str:
     return bundled_template
 
 
-def generate_attendance_for_month(template_path, output_path, info, students, month, year, class_day, start_bound=None, end_bound=None):
+def generate_attendance_for_month(template_path, output_path, info, students, month, year, class_day, start_bound=None, end_bound=None, calendar_resolver=None, attendance_records=None):
     """
     Wrapper for process_schedule.py / orchestrator to generate a single month attendance sheet.
     info: dict containing course, schedule, semester, room, instructor, subject
@@ -895,7 +1066,9 @@ def generate_attendance_for_month(template_path, output_path, info, students, mo
             weekdays=schedule_days,
             students=students,
             start_bound=start_bound,
-            end_bound=end_bound
+            end_bound=end_bound,
+            calendar_resolver=calendar_resolver,
+            attendance_records=attendance_records,
         )
         return "generated"
     except EmptyDateError:

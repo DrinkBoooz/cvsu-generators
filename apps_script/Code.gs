@@ -1,0 +1,571 @@
+/**
+ * CvSU Classroom Attendance — Google Apps Script Backend (P/A/L/E + LEC/LAB)
+ * Bound to an instructor's copied Google Sheet (zero shared data across instructors).
+ *
+ * Tabs:
+ *  - Config: CLASS_TITLE, CLASS_ID, CLASS_MODE (LECTURE_ONLY | LECTURE_LAB), PORTAL_BASE_URL
+ *  - Roster: Student ID | Full Name | Section | Pass PIN Hash | QR Token
+ *  - Attendance Log: Timestamp | Session Date | Session Type | Student ID | Full Name | Section | Mark | Source | Instructor Label
+ */
+
+const VALID_MARKS = ["P", "A", "L", "E"];
+const VALID_SESSION_TYPES = ["LEC", "LAB"];
+const DEFAULT_PORTAL_BASE_URL = "https://drinkboooz.github.io/cvsu-generators";
+const SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("CvSU Attendance")
+    .addItem("Setup / Initialize Tabs & Secrets", "setupClassroomSheet")
+    .addItem("Backfill Student QR Tokens", "backfillRosterTokens")
+    .addSeparator()
+    .addItem("Set / Rotate Instructor PIN (Private)", "promptChangeInstructorPin")
+    .addItem("Migrate Plaintext Secrets to Private Storage", "migrateSecretsToPrivate")
+    .addSeparator()
+    .addItem("Clear Attendance Log (Keep Roster)", "clearAttendanceLogKeepRoster")
+    .addToUi();
+}
+
+function setupClassroomSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+
+  if (!props.getProperty("SECRET_SALT")) {
+    props.setProperty("SECRET_SALT", generateRandomHex_(32));
+  }
+  if (!props.getProperty("USHER_PIN")) {
+    props.setProperty("USHER_PIN", "123456");
+  }
+
+  // Config tab
+  let cfgSheet = ss.getSheetByName("Config");
+  if (!cfgSheet) {
+    cfgSheet = ss.insertSheet("Config");
+  }
+  if (cfgSheet.getLastRow() === 0) {
+    cfgSheet.appendRow(["Key", "Value"]);
+    cfgSheet.appendRow(["CLASS_TITLE", "DCIT 21 - BSCS 1-4"]);
+    cfgSheet.appendRow(["CLASS_ID", "BSCS14-2026"]);
+    cfgSheet.appendRow(["CLASS_MODE", "LECTURE_LAB"]); // LECTURE_ONLY or LECTURE_LAB
+    cfgSheet.appendRow(["PORTAL_BASE_URL", DEFAULT_PORTAL_BASE_URL]);
+    cfgSheet.getRange(1, 1, 1, 2).setFontWeight("bold");
+  }
+
+  // Roster tab
+  let rosterSheet = ss.getSheetByName("Roster");
+  if (!rosterSheet) {
+    rosterSheet = ss.insertSheet("Roster");
+  }
+  if (rosterSheet.getLastRow() === 0) {
+    rosterSheet.appendRow(["Student ID", "Full Name", "Section", "Pass PIN Hash", "QR Token"]);
+    rosterSheet.getRange(1, 1, 1, 5).setFontWeight("bold");
+  }
+
+  // Attendance Log tab
+  let logSheet = ss.getSheetByName("Attendance Log");
+  if (!logSheet) {
+    logSheet = ss.insertSheet("Attendance Log");
+  }
+  if (logSheet.getLastRow() === 0) {
+    logSheet.appendRow([
+      "Timestamp",
+      "Session Date",
+      "Session Type",
+      "Student ID",
+      "Full Name",
+      "Section",
+      "Mark",
+      "Source",
+      "Instructor Label",
+    ]);
+    logSheet.getRange(1, 1, 1, 9).setFontWeight("bold");
+  }
+
+  backfillRosterTokens();
+  try {
+    SpreadsheetApp.getUi().alert(
+      "Setup complete! Default Instructor PIN is 123456 (change it via CvSU Attendance -> Set / Rotate Instructor PIN)."
+    );
+  } catch (e) {}
+}
+
+function promptChangeInstructorPin() {
+  const ui = SpreadsheetApp.getUi();
+  const resp = ui.prompt("Set Instructor PIN", "Enter a 6+ digit numeric PIN:", ui.ButtonSet.OK_CANCEL);
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  const pin = String(resp.getResponseText() || "").trim();
+  if (!/^\d{6,12}$/.test(pin)) {
+    ui.alert("PIN must be 6 to 12 digits.");
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty("USHER_PIN", pin);
+  ui.alert("Instructor PIN updated in private ScriptProperties.");
+}
+
+function migrateSecretsToPrivate() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const cfgSheet = ss.getSheetByName("Config");
+  const props = PropertiesService.getScriptProperties();
+  if (!cfgSheet) return;
+  const rows = cfgSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const k = String(rows[i][0] || "").trim().toUpperCase();
+    const v = String(rows[i][1] || "").trim();
+    if ((k === "USHER_PIN" || k === "SECRET_SALT") && v && v !== "[PRIVATE]") {
+      props.setProperty(k, v);
+      cfgSheet.getRange(i + 1, 2).setValue("[PRIVATE]");
+    }
+  }
+}
+
+function clearAttendanceLogKeepRoster() {
+  const ui = SpreadsheetApp.getUi();
+  const resp = ui.prompt("Confirm Clear", 'Type "CLEAR LOGS" to erase Attendance Log rows:', ui.ButtonSet.OK_CANCEL);
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  if (String(resp.getResponseText() || "").trim() !== "CLEAR LOGS") return;
+  const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
+  if (logSheet && logSheet.getLastRow() > 1) {
+    logSheet.deleteRows(2, logSheet.getLastRow() - 1);
+  }
+}
+
+function backfillRosterTokens() {
+  const cfg = getConfig_();
+  const rosterSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Roster");
+  if (!rosterSheet || rosterSheet.getLastRow() < 2) return;
+
+  const range = rosterSheet.getRange(2, 1, rosterSheet.getLastRow() - 1, 5);
+  const values = range.getValues();
+  let changed = false;
+  for (let i = 0; i < values.length; i++) {
+    const sid = normalizeId_(values[i][0]);
+    if (!sid) continue;
+    const expected = generateStudentToken_(cfg.CLASS_ID, sid, cfg.SECRET_SALT);
+    if (values[i][4] !== expected) {
+      values[i][4] = expected;
+      changed = true;
+    }
+  }
+  if (changed) {
+    range.setValues(values);
+  }
+}
+
+/**
+ * JSON API endpoint for the standalone GitHub Pages portal (docs/) and CvSU Gen Desktop App.
+ * Accepts text/plain JSON payloads to avoid CORS preflight requests.
+ */
+function doPost(e) {
+  const requestId = Utilities.getUuid().substring(0, 8);
+  const jsonOut = function (obj) {
+    return ContentService.createTextOutput(
+      JSON.stringify(Object.assign({ requestId: requestId }, obj))
+    ).setMimeType(ContentService.MimeType.JSON);
+  };
+
+  let body;
+  try {
+    const raw = e && e.postData && e.postData.contents ? e.postData.contents : "";
+    body = JSON.parse(raw);
+  } catch (err) {
+    return jsonOut({ ok: false, status: "BAD_REQUEST", message: "Invalid JSON payload." });
+  }
+
+  try {
+    const action = String((body && body.action) || "").trim();
+    if (action === "ping") {
+      const cfg = getConfig_();
+      return jsonOut({
+        ok: true,
+        status: "OK",
+        classTitle: cfg.CLASS_TITLE,
+        classId: cfg.CLASS_ID,
+        eventId: cfg.CLASS_ID,
+        classMode: cfg.CLASS_MODE,
+      });
+    }
+    if (action === "login") {
+      return jsonOut(verifyInstructorPin_(body.pin, body.usherName || body.instructorLabel));
+    }
+    if (action === "snapshot") {
+      return jsonOut(getClassroomSnapshot_(body.sessionToken, body.sessionDate, body.sessionType));
+    }
+    if (action === "scan") {
+      return jsonOut(
+        recordClassroomScan_(
+          body.sessionToken,
+          body.payload,
+          body.sessionDate,
+          body.sessionType,
+          body.mark,
+          false
+        )
+      );
+    }
+    if (action === "manualScan") {
+      return jsonOut(
+        recordClassroomScan_(
+          body.sessionToken,
+          body.studentId,
+          body.sessionDate,
+          body.sessionType,
+          body.mark,
+          true
+        )
+      );
+    }
+    if (action === "scanBatch") {
+      return jsonOut(recordClassroomBatch_(body.sessionToken, body.scans));
+    }
+    if (action === "lookupPass") {
+      return jsonOut(lookupStudentPass_(body.studentId, body.section, body.passPin));
+    }
+    return jsonOut({ ok: false, status: "ERROR", message: "Unknown API action." });
+  } catch (err) {
+    return jsonOut({ ok: false, status: "ERROR", message: String(err && err.message ? err.message : err) });
+  }
+}
+
+// ── Auth & Token Helpers ─────────────────────────────────────────────────────
+
+function getConfig_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  const out = {
+    CLASS_TITLE: "CvSU Class",
+    CLASS_ID: "CVSU-CLASS",
+    CLASS_MODE: "LECTURE_LAB",
+    PORTAL_BASE_URL: DEFAULT_PORTAL_BASE_URL,
+    USHER_PIN: props.getProperty("USHER_PIN") || "",
+    SECRET_SALT: props.getProperty("SECRET_SALT") || "",
+  };
+
+  const cfgSheet = ss.getSheetByName("Config");
+  if (cfgSheet && cfgSheet.getLastRow() >= 2) {
+    const rows = cfgSheet.getRange(2, 1, cfgSheet.getLastRow() - 1, 2).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const k = String(rows[i][0] || "").trim().toUpperCase();
+      const v = String(rows[i][1] || "").trim();
+      if (!k || !v || v === "[PRIVATE]") continue;
+      if (k === "CLASS_TITLE" || k === "EVENT_TITLE") out.CLASS_TITLE = v;
+      if (k === "CLASS_ID" || k === "EVENT_ID") out.CLASS_ID = normalizeEventId_(v);
+      if (k === "CLASS_MODE") out.CLASS_MODE = v.toUpperCase() === "LECTURE_ONLY" ? "LECTURE_ONLY" : "LECTURE_LAB";
+      if (k === "PORTAL_BASE_URL") out.PORTAL_BASE_URL = v;
+      if (k === "USHER_PIN" && !out.USHER_PIN) out.USHER_PIN = v;
+      if (k === "SECRET_SALT" && !out.SECRET_SALT) out.SECRET_SALT = v;
+    }
+  }
+  if (!out.SECRET_SALT) {
+    out.SECRET_SALT = generateRandomHex_(32);
+    props.setProperty("SECRET_SALT", out.SECRET_SALT);
+  }
+  return out;
+}
+
+function normalizeId_(id) {
+  return String(id || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function normalizeEventId_(id) {
+  return String(id || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "") || "CVSU-CLASS";
+}
+
+function normalizeMark_(mark) {
+  const m = String(mark || "P").trim().toUpperCase();
+  return VALID_MARKS.indexOf(m) >= 0 ? m : "";
+}
+
+function normalizeSessionType_(st, classMode) {
+  const t = String(st || "LEC").trim().toUpperCase();
+  if (classMode === "LECTURE_ONLY") return "LEC";
+  return VALID_SESSION_TYPES.indexOf(t) >= 0 ? t : "LEC";
+}
+
+function normalizeIsoDate_(d) {
+  const s = String(d || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+}
+
+function hmacHex16_(msg, secret) {
+  const bytes = Utilities.computeHmacSha256Signature(msg, secret);
+  return bytes
+    .map(function (b) {
+      const v = b < 0 ? b + 256 : b;
+      return ("0" + v.toString(16)).slice(-2);
+    })
+    .join("")
+    .substring(0, 16)
+    .toUpperCase();
+}
+
+function constantTimeEquals_(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function generateRandomHex_(len) {
+  let out = "";
+  while (out.length < len) {
+    out += Utilities.getUuid().replace(/-/g, "");
+  }
+  return out.substring(0, len);
+}
+
+function generateStudentToken_(classId, normId, salt) {
+  const evt = normalizeEventId_(classId);
+  const sig = hmacHex16_("v2|" + evt + "|" + normId, salt);
+  return "v2|" + evt + "|" + normId + "|" + sig;
+}
+
+function verifyInstructorPin_(pin, label) {
+  const cfg = getConfig_();
+  if (!cfg.USHER_PIN) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Instructor PIN not configured." };
+  }
+  if (!constantTimeEquals_(String(pin || "").trim(), cfg.USHER_PIN)) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Invalid Instructor PIN." };
+  }
+  const cleanLabel = String(label || "Instructor").trim().substring(0, 40) || "Instructor";
+  const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
+  const payload = cleanLabel + "|" + exp;
+  const sig = hmacHex16_("sess|" + payload, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  return {
+    ok: true,
+    status: "OK",
+    sessionToken: payload + "|" + sig,
+    usherLabel: cleanLabel,
+    classTitle: cfg.CLASS_TITLE,
+    classId: cfg.CLASS_ID,
+    eventId: cfg.CLASS_ID,
+    classMode: cfg.CLASS_MODE,
+  };
+}
+
+function verifySessionToken_(token, cfg) {
+  const parts = String(token || "").split("|");
+  if (parts.length !== 3) return { ok: false };
+  const label = parts[0];
+  const exp = Number(parts[1]);
+  const sig = parts[2];
+  if (!exp || exp < Math.floor(Date.now() / 1000)) return { ok: false };
+  const expected = hmacHex16_("sess|" + label + "|" + exp, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  if (!constantTimeEquals_(sig, expected)) return { ok: false };
+  return { ok: true, label: label };
+}
+
+// ── Roster & Attendance Operations ───────────────────────────────────────────
+
+function loadRosterMap_() {
+  const rosterSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Roster");
+  const map = {};
+  if (!rosterSheet || rosterSheet.getLastRow() < 2) return map;
+  const rows = rosterSheet.getRange(2, 1, rosterSheet.getLastRow() - 1, 5).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const rawId = String(rows[i][0] || "").trim();
+    const nid = normalizeId_(rawId);
+    if (!nid) continue;
+    map[nid] = {
+      studentId: nid,
+      rawStudentId: rawId,
+      fullName: String(rows[i][1] || "").trim(),
+      section: String(rows[i][2] || "").trim(),
+      pinHash: String(rows[i][3] || "").trim(),
+      token: String(rows[i][4] || "").trim(),
+    };
+  }
+  return map;
+}
+
+function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
+  const cfg = getConfig_();
+  const sess = verifySessionToken_(sessionToken, cfg);
+  if (!sess.ok) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
+  }
+
+  const rosterMap = loadRosterMap_();
+  const compactRoster = {};
+  Object.keys(rosterMap).forEach(function (k) {
+    const st = rosterMap[k];
+    compactRoster[k] = [st.fullName, st.section, st.rawStudentId];
+  });
+
+  const targetDate = filterDate ? normalizeIsoDate_(filterDate) : "";
+  const targetType = filterType ? normalizeSessionType_(filterType, cfg.CLASS_MODE) : "";
+  const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
+  const records = [];
+  const seen = {};
+
+  if (logSheet && logSheet.getLastRow() >= 2) {
+    const rows = logSheet.getRange(2, 1, logSheet.getLastRow() - 1, 9).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const sDate = normalizeIsoDate_(rows[i][1]);
+      const sType = normalizeSessionType_(rows[i][2], cfg.CLASS_MODE);
+      const nid = normalizeId_(rows[i][3]);
+      const mark = normalizeMark_(rows[i][6]);
+      if (!nid || !mark) continue;
+      if (targetDate && sDate !== targetDate) continue;
+      if (targetType && sType !== targetType) continue;
+      records.push({
+        sessionDate: sDate,
+        sessionType: sType,
+        studentId: nid,
+        mark: mark,
+        source: String(rows[i][7] || "QR"),
+      });
+      seen[nid] = mark;
+    }
+  }
+
+  return {
+    ok: true,
+    status: "OK",
+    classTitle: cfg.CLASS_TITLE,
+    eventTitle: cfg.CLASS_TITLE,
+    classId: cfg.CLASS_ID,
+    eventId: cfg.CLASS_ID,
+    classMode: cfg.CLASS_MODE,
+    usherLabel: sess.label,
+    roster: compactRoster,
+    records: records,
+    seen: seen,
+  };
+}
+
+function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, mark, manualMode) {
+  const cfg = getConfig_();
+  const sess = verifySessionToken_(sessionToken, cfg);
+  if (!sess.ok) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
+  }
+
+  const normMark = normalizeMark_(mark || "P");
+  if (!normMark) {
+    return { ok: false, status: "INVALID_MARK", message: "Mark must be P, A, L, or E." };
+  }
+  const isoDate = normalizeIsoDate_(sessionDate);
+  const normType = normalizeSessionType_(sessionType, cfg.CLASS_MODE);
+
+  let normId = "";
+  if (manualMode) {
+    normId = normalizeId_(payload);
+  } else {
+    const parts = String(payload || "").trim().split("|");
+    if (parts.length !== 4 || parts[0] !== "v2") {
+      return { ok: false, status: "INVALID_QR", message: "Malformed v2 QR payload." };
+    }
+    if (normalizeEventId_(parts[1]) !== cfg.CLASS_ID) {
+      return { ok: false, status: "WRONG_CLASS", message: "QR pass belongs to a different class." };
+    }
+    normId = normalizeId_(parts[2]);
+    const expectedSig = hmacHex16_("v2|" + cfg.CLASS_ID + "|" + normId, cfg.SECRET_SALT);
+    if (!constantTimeEquals_(parts[3].toUpperCase(), expectedSig)) {
+      return { ok: false, status: "INVALID_SIG", message: "Invalid QR signature." };
+    }
+  }
+
+  const rosterMap = loadRosterMap_();
+  const student = rosterMap[normId];
+  if (!student) {
+    return { ok: false, status: "NOT_FOUND", message: "Student ID not found in class roster." };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
+    const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
+    logSheet.appendRow([
+      ts,
+      isoDate,
+      normType,
+      student.rawStudentId,
+      student.fullName,
+      student.section,
+      normMark,
+      manualMode ? "MANUAL" : "QR",
+      sess.label,
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  return {
+    ok: true,
+    status: "ACCEPTED",
+    studentId: student.studentId,
+    rawStudentId: student.rawStudentId,
+    fullName: student.fullName,
+    section: student.section,
+    sessionDate: isoDate,
+    sessionType: normType,
+    mark: normMark,
+  };
+}
+
+function recordClassroomBatch_(sessionToken, scans) {
+  const cfg = getConfig_();
+  const sess = verifySessionToken_(sessionToken, cfg);
+  if (!sess.ok) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
+  }
+  const list = Array.isArray(scans) ? scans : [];
+  const results = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i] || {};
+    results.push(
+      recordClassroomScan_(
+        sessionToken,
+        item.manual ? item.studentId : item.payload,
+        item.sessionDate,
+        item.sessionType,
+        item.mark,
+        Boolean(item.manual)
+      )
+    );
+  }
+  return { ok: true, status: "OK", processed: results.length, results: results };
+}
+
+function lookupStudentPass_(studentId, section, passPin) {
+  const cfg = getConfig_();
+  const nid = normalizeId_(studentId);
+  if (!nid) {
+    return { ok: false, status: "BAD_REQUEST", message: "Student ID is required." };
+  }
+  const rosterMap = loadRosterMap_();
+  const student = rosterMap[nid];
+  if (!student) {
+    return { ok: false, status: "NOT_FOUND", message: "Student ID not found in class roster." };
+  }
+  if (student.pinHash) {
+    const expectedHash = hmacHex16_("pin|" + nid + "|" + String(passPin || "").trim(), cfg.SECRET_SALT);
+    if (!constantTimeEquals_(student.pinHash.toUpperCase(), expectedHash)) {
+      return { ok: false, status: "UNAUTHORIZED", message: "Invalid Pass PIN." };
+    }
+  } else if (section && student.section) {
+    const normSecIn = normalizeId_(section);
+    const normSecStored = normalizeId_(student.section);
+    if (normSecIn && normSecStored && normSecIn !== normSecStored) {
+      return { ok: false, status: "UNAUTHORIZED", message: "Section does not match class roster." };
+    }
+  }
+  const token = generateStudentToken_(cfg.CLASS_ID, nid, cfg.SECRET_SALT);
+  return {
+    ok: true,
+    status: "OK",
+    classTitle: cfg.CLASS_TITLE,
+    classId: cfg.CLASS_ID,
+    studentId: student.rawStudentId,
+    fullName: student.fullName,
+    section: student.section,
+    token: token,
+  };
+}

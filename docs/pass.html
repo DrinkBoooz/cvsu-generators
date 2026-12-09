@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CvSU Student QR Pass Portal</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="card">
+        <h1 id="passClassTitle">CvSU Student QR Pass</h1>
+        <p>Generate and save your offline classroom attendance QR pass on your phone.</p>
+      </header>
+
+      <section id="lookupCard" class="card">
+        <div id="passErrorBox" class="status-box status-err d-none"></div>
+        <div>
+          <label for="studentIdInput">Student ID</label>
+          <input id="studentIdInput" type="text" placeholder="e.g. 2026-10001" />
+        </div>
+        <div>
+          <label for="sectionInput">Section</label>
+          <input id="sectionInput" type="text" placeholder="e.g. BSCS 1-4" />
+        </div>
+        <div>
+          <label for="passPinInput">Personal Pass PIN (optional if not set)</label>
+          <input id="passPinInput" type="password" inputmode="numeric" placeholder="Optional 4–6 digit PIN" />
+        </div>
+        <button id="lookupBtn" class="primary" type="button">View My QR Pass</button>
+      </section>
+
+      <section id="passResultCard" class="card d-none" style="text-align: center">
+        <h2 id="passStudentName">Student Name</h2>
+        <p id="passStudentMeta">Student ID • Section</p>
+        <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460"></canvas>
+        <div class="row">
+          <button id="downloadPassBtn" class="primary" type="button">Download QR Pass (PNG)</button>
+          <button id="switchStudentBtn" type="button">Switch Student</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="vendor/qr-encoder.js"></script>
+    <script src="config.js"></script>
+    <script src="common.js"></script>
+    <script src="pass.js"></script>
+  </body>
+</html>

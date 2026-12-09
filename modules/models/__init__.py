@@ -30,8 +30,33 @@ from .template_set import (
     TemplateEntry,
     TemplateSet,
 )
+from .organization import (
+    OrganizationalContext,
+    SignatorySlot,
+    OrganizationPreset,
+)
+from .calendar import (
+    CalendarExceptionCategory,
+    CalendarExceptionMode,
+    CalendarException,
+    RecurrenceRule,
+    ResolvedDateInfo,
+    CATEGORY_TAG_MAP,
+)
+from .workspace import SemesterWorkspace, sanitize_workspace_id
 
 __all__ = [
+    "SemesterWorkspace",
+    "sanitize_workspace_id",
+    "CalendarExceptionCategory",
+    "CalendarExceptionMode",
+    "CalendarException",
+    "RecurrenceRule",
+    "ResolvedDateInfo",
+    "CATEGORY_TAG_MAP",
+    "OrganizationalContext",
+    "SignatorySlot",
+    "OrganizationPreset",
     "Student",
     "ScheduleMeeting",
     "ScheduleBlock",

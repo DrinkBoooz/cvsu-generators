@@ -53,7 +53,7 @@ def test_ui_html_matches_readme_instructions():
     assert "Columns A &amp; B" in ui_content or "Columns A & B" in ui_content
 
     # Verify current application version badge
-    assert "Release v1.1.0" in ui_content
+    assert "Release v1.2.0" in ui_content
 
     # Verify official roster naming format from README.md
     assert "{Course/Sec} List of Students for {ScheduleCode}-{Subject}.xlsx" in ui_content
@@ -174,4 +174,115 @@ def test_ui_smart_roster_mapping_and_ceit_directory():
     ]
     for prefix in ceit_prefixes:
         assert prefix in ui_content, f"CEIT prefix {prefix} must be documented in ui.html help directory"
+
+def test_ui_visual_slot_mapper_and_preflight_preview():
+    ui_content = get_ui_bundle()
+
+    # Visual Slot Mapper elements
+    assert 'id="modalSlotMapperBackdrop"' in ui_content
+    assert 'id="slotMapperTitle"' in ui_content
+    assert 'id="slotMapperFileLabel"' in ui_content
+    assert 'id="btnCloseSlotMapper"' in ui_content
+    assert 'id="slotMapperTableSelect"' in ui_content
+    assert 'id="slotMapperTableMeta"' in ui_content
+    assert 'id="slotMapperGridContainer"' in ui_content
+    assert 'id="slotMapperInspector"' in ui_content
+    assert 'id="slotMapperCoordBadge"' in ui_content
+    assert 'id="slotMapperCurrentRole"' in ui_content
+    assert 'id="slotMapperTextPreview"' in ui_content
+    assert 'id="slotMapperFieldSelect"' in ui_content
+    assert 'id="slotMapperCustomFieldContainer"' in ui_content
+    assert 'id="slotMapperCustomFieldInput"' in ui_content
+    assert 'id="slotMapperStrategySelect"' in ui_content
+    assert 'id="btnApplyCellSlot"' in ui_content
+    assert 'id="btnRemoveCellSlot"' in ui_content
+    assert 'id="slotMapperOverridesCount"' in ui_content
+    assert 'id="slotMapperOverridesList"' in ui_content
+    assert 'id="btnResetSlotOverrides"' in ui_content
+    assert 'id="btnSaveSlotOverrides"' in ui_content
+    assert 'id="btnOpenSlotMapperFromInspector"' in ui_content
+
+    # Visual Slot Mapper JavaScript functions
+    assert "openSlotMapperModal" in ui_content
+    assert "closeSlotMapperModal" in ui_content
+    assert "onSlotMapperTableChange" in ui_content
+    assert "renderSlotMapperGrid" in ui_content
+    assert "selectSlotMapperCell" in ui_content
+    assert "applyCellSlotOverride" in ui_content
+    assert "saveSlotOverridesFromUI" in ui_content
+
+    # Pre-Flight Sample Preview elements
+    assert 'id="btnPreviewSample"' in ui_content
+    assert 'id="checkExportPdf"' in ui_content
+    assert 'id="modalPreflightPreviewBackdrop"' in ui_content
+    assert 'id="preflightPreviewTitle"' in ui_content
+    assert 'id="previewFontScalingBadge"' in ui_content
+    assert 'id="btnClosePreflightPreview"' in ui_content
+    assert 'id="previewSectionInfoCard"' in ui_content
+    assert 'id="previewInfoCourseSec"' in ui_content
+    assert 'id="previewInfoSchedCode"' in ui_content
+    assert 'id="previewInfoSubject"' in ui_content
+    assert 'id="previewInfoInstructor"' in ui_content
+    assert 'id="previewInfoStudentCount"' in ui_content
+    assert 'id="previewInfoFontTier"' in ui_content
+    assert 'id="previewResolvedSlotsContainer"' in ui_content
+    assert 'id="previewResolvedSlotsTable"' in ui_content
+    assert 'id="previewResolvedSlotsBody"' in ui_content
+    assert 'id="previewRosterTableContainer"' in ui_content
+    assert 'id="previewRosterTable"' in ui_content
+    assert 'id="previewRosterTableBody"' in ui_content
+    assert 'id="previewSignatoriesList"' in ui_content
+
+    # Pre-Flight Sample Preview JavaScript functions
+    assert "openPreflightPreviewModal" in ui_content
+    assert "closePreflightPreviewModal" in ui_content
+
+
+def test_ui_semester_workspaces_and_roster_diff():
+    ui_content = get_ui_bundle()
+
+    # Workspace Selector & Header Buttons
+    assert 'id="selectWorkspace"' in ui_content
+    assert 'id="btnSaveWorkspace"' in ui_content
+    assert 'id="btnWorkspaceManager"' in ui_content
+
+    # Workspace Modal Elements
+    assert 'id="modalWorkspaceBackdrop"' in ui_content
+    assert 'id="modalWorkspaceTitle"' in ui_content
+    assert 'id="btnCloseWorkspaceModal"' in ui_content
+    assert 'id="workspaceActiveBanner"' in ui_content
+    assert 'id="workspaceActiveNameLabel"' in ui_content
+    assert 'id="btnUpdateActiveWorkspace"' in ui_content
+    assert 'id="btnDeleteActiveWorkspace"' in ui_content
+    assert 'id="inputWorkspaceName"' in ui_content
+    assert 'id="btnSaveCurrentWorkspace"' in ui_content
+    assert 'id="btnImportWorkspace"' in ui_content
+    assert 'id="btnExportWorkspace"' in ui_content
+    assert 'id="workspaceListContainer"' in ui_content
+
+    # Roster Diff Modal Elements
+    assert 'id="modalRosterDiffBackdrop"' in ui_content
+    assert 'id="modalRosterDiffTitle"' in ui_content
+    assert 'id="btnCloseRosterDiff"' in ui_content
+    assert 'id="rosterDiffClassKey"' in ui_content
+    assert 'id="rosterDiffSummary"' in ui_content
+    assert 'id="rosterDiffAddedList"' in ui_content
+    assert 'id="rosterDiffRemovedList"' in ui_content
+    assert 'id="rosterDiffModifiedList"' in ui_content
+    assert 'id="rosterDiffUnchangedCount"' in ui_content
+    assert 'id="btnCancelRosterDiff"' in ui_content
+    assert 'id="btnApplyRosterDiff"' in ui_content
+
+    # Workspace & Diff JS Handlers
+    assert "loadWorkspaceListUI" in ui_content
+    assert "onWorkspaceSelectChange" in ui_content
+    assert "openWorkspaceModal" in ui_content
+    assert "deleteActiveWorkspaceFromUI" in ui_content
+    assert "deleteWorkspaceById" in ui_content
+
+    assert "closeWorkspaceModal" in ui_content
+    assert "openRosterDiffModal" in ui_content
+    assert "closeRosterDiffModal" in ui_content
+    assert "confirmApplyRosterDiff" in ui_content
+
 

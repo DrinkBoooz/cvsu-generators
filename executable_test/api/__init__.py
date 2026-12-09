@@ -9,8 +9,10 @@ from .config import ConfigMixin
 from .templates import TemplateMixin
 from .system import SystemMixin
 from .generation import GenerationMixin
+from .attendance_editor import AttendanceEditorMixin
 
 class ScriptAPI(
+    AttendanceEditorMixin,
     ScheduleRosterMixin,
     ConfigMixin,
     TemplateMixin,
@@ -20,7 +22,7 @@ class ScriptAPI(
 ):
     """
     Composite API class exposed to the UI layer via pywebview js_api.
-    Integrates schedule, roster, configuration, template, system, and generation subsystems.
+    Integrates attendance ledger/QR, schedule, roster, configuration, template, system, and generation subsystems.
     """
     pass
 
