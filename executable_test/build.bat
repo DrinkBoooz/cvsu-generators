@@ -51,7 +51,7 @@ if "%SIGN_OPT%"=="1" (
     powershell -ExecutionPolicy Bypass -File "sign_exe.ps1" -TargetPath "dist\CvSU Gen\CvSU Gen.exe"
 ) else (
     echo.
-    echo [INFO] Authenticode signing skipped (default).
+    echo [INFO] Authenticode signing skipped by default.
     echo        PE binary has clean version metadata headers.
     echo        Untrusted self-signed root certificates trigger heuristics on VirusTotal.
     echo        To apply self-signed certificate locally, run: build.bat --self-sign
