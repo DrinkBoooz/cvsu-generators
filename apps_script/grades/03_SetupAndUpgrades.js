@@ -252,7 +252,7 @@ function ensureSheetWithHeaders_(ss, sheetName, headers) {
   try {
     const hdrRange = sheet.getRange(1, 1, 1, headers.length);
     if (typeof hdrRange.setBackground === 'function') {
-      hdrRange.setBackground('#064E3B').setFontColor('#FFFFFF').setFontWeight('bold');
+      hdrRange.setBackground('#1E633F').setFontColor('#FFFFFF').setFontWeight('bold');
     }
   } catch (err) {
     // Styling optional in unit-test mocks
@@ -494,7 +494,7 @@ function provisionOverviewDashboard_(ss) {
         titleRange.breakApart();
         titleRange.merge();
       }
-      titleRange.setBackground('#064E3B').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13).setVerticalAlignment('middle');
+      titleRange.setBackground('#1E633F').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13).setVerticalAlignment('middle');
       const subRange = sheet.getRange(2, 1, 1, 7);
       if (typeof subRange.merge === 'function') {
         subRange.breakApart();
@@ -502,11 +502,11 @@ function provisionOverviewDashboard_(ss) {
       }
       subRange.setBackground('#ECFDF5').setFontColor('#065F46').setFontWeight('bold').setFontSize(10).setVerticalAlignment('middle');
 
-      sheet.getRange(4, 1, 1, 3).setBackground('#0F766E').setFontColor('#FFFFFF').setFontWeight('bold');
-      sheet.getRange(portalStart + 1, 1, 1, 3).setBackground('#0F766E').setFontColor('#FFFFFF').setFontWeight('bold');
-      sheet.getRange(4, 5, 1, 3).setBackground('#0F766E').setFontColor('#FFFFFF').setFontWeight('bold');
-      sheet.getRange(readyStart + 1, 5, 1, 3).setBackground('#0F766E').setFontColor('#FFFFFF').setFontWeight('bold');
-      sheet.getRange(secStartRow + 1, 1, 1, 7).setBackground('#0F766E').setFontColor('#FFFFFF').setFontWeight('bold');
+      sheet.getRange(4, 1, 1, 3).setBackground('#174E31').setFontColor('#FFFFFF').setFontWeight('bold');
+      sheet.getRange(portalStart + 1, 1, 1, 3).setBackground('#174E31').setFontColor('#FFFFFF').setFontWeight('bold');
+      sheet.getRange(4, 5, 1, 3).setBackground('#174E31').setFontColor('#FFFFFF').setFontWeight('bold');
+      sheet.getRange(readyStart + 1, 5, 1, 3).setBackground('#174E31').setFontColor('#FFFFFF').setFontWeight('bold');
+      sheet.getRange(secStartRow + 1, 1, 1, 7).setBackground('#174E31').setFontColor('#FFFFFF').setFontWeight('bold');
 
       sheet.getRange(5, 2, kpiRows.length - 1, 1).setHorizontalAlignment('center').setFontWeight('bold');
       sheet.getRange(5, 6, tabDirectory.length - 1, 1).setHorizontalAlignment('center').setFontWeight('bold');
@@ -1960,8 +1960,8 @@ function promptShareablePortalLinks() {
     '<div style="font-family:system-ui,sans-serif;padding:12px;font-size:13px;">' +
     '<div style="padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;margin-bottom:12px;">' +
       '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#065f46;">Student Portal Verification</div>' +
-      '<div style="margin-top:4px;font-family:monospace;font-size:16px;font-weight:700;color:#064e3b;">' + escH(shortCode) +
-        (customCode ? ' <span style="font-size:12px;font-weight:600;color:#0f766e;">(' + escH(customCode) + ')</span>' : '') +
+      '<div style="margin-top:4px;font-family:Consolas,monospace;font-size:16px;font-weight:700;color:#1E633F;">' + escH(shortCode) +
+        (customCode ? ' <span style="font-size:12px;font-weight:600;color:#174E31;">(' + escH(customCode) + ')</span>' : '') +
       '</div>' +
       '<div style="margin-top:3px;font-size:11px;color:#047857;">Students visually match this 8-character Portal Code (no typing needed). You can set an optional Class Label in Web Admin Settings or the Settings tab.</div>' +
     '</div>' +
@@ -1971,9 +1971,9 @@ function promptShareablePortalLinks() {
     '<input id="a" readonly value="' + escH(adminUrl) + '" style="width:100%;box-sizing:border-box;padding:7px;font-family:monospace;font-size:12px;border:1px solid #cbd5e1;border-radius:6px;" />' +
     '<textarea id="ann" style="position:absolute;left:-9999px;">' + escH(announceText) + '</textarea>' +
     '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
-    '<button id="cAnn" style="padding:7px 12px;background:#064e3b;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Class Announcement</button>' +
-    '<button id="cStu" style="padding:7px 12px;background:#0f766e;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Student URL</button>' +
-    '<button id="cAdm" style="padding:7px 12px;background:#fff;color:#0f766e;border:1px solid #0f766e;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Admin URL</button>' +
+    '<button id="cAnn" style="padding:7px 12px;background:#1E633F;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Class Announcement</button>' +
+    '<button id="cStu" style="padding:7px 12px;background:#174E31;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Student URL</button>' +
+    '<button id="cAdm" style="padding:7px 12px;background:#fff;color:#1E633F;border:1px solid #1E633F;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;">Copy Admin URL</button>' +
     '</div>' +
     '<script>function cp(inpId,btn,ok){var el=document.getElementById(inpId);var orig=btn.dataset.orig||btn.textContent;btn.dataset.orig=orig;function done(){btn.textContent=ok;setTimeout(function(){btn.textContent=orig;},2000);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(el.value).then(done).catch(function(){el.select();document.execCommand("copy");done();});}else{el.select();document.execCommand("copy");done();}}document.getElementById("cAnn").addEventListener("click",function(){cp("ann",this,"Copied Announcement!");});document.getElementById("cStu").addEventListener("click",function(){cp("s",this,"Copied Student URL!");});document.getElementById("cAdm").addEventListener("click",function(){cp("a",this,"Copied Admin URL!");});</script>' +
     '</div>'
@@ -2327,8 +2327,8 @@ function showNavigationSidebar() {
 
   const html = HtmlService.createHtmlOutput(
     '<!DOCTYPE html><html lang="en"><head><style>' +
-    'body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:12px;color:#0f172a;background:#f8fafc;font-size:12px;}' +
-    '.hdr{background:#064e3b;color:#fff;padding:10px 12px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;}' +
+    'body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;margin:0;padding:12px;color:#1F2822;background:#F4F6F3;font-size:12px;}' +
+    '.hdr{background:#1E633F;color:#fff;padding:10px 12px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;}' +
     '.hdr h2{margin:0;font-size:13px;letter-spacing:.3px;}' +
     '.hdr p{margin:3px 0 0;font-size:11px;opacity:.85;}' +
     '.ref-btn{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:5px;padding:4px 7px;font-size:10px;cursor:pointer;font-weight:600;}' +
@@ -2346,8 +2346,8 @@ function showNavigationSidebar() {
     '.tag{font-size:10px;color:#475569;background:#f1f5f9;padding:1px 5px;border-radius:4px;}' +
     '.actions{margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;display:grid;gap:6px;}' +
     '.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px;}' +
-    '.act-btn{width:100%;box-sizing:border-box;display:block;text-align:center;text-decoration:none;padding:7px 8px;border:1px solid #0f766e;background:#0f766e;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;font-size:11px;}' +
-    '.act-btn.sec{background:#fff;color:#0f766e;}' +
+    '.act-btn{width:100%;box-sizing:border-box;display:block;text-align:center;text-decoration:none;padding:7px 8px;border:1px solid #1E633F;background:#1E633F;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;font-size:11px;}' +
+    '.act-btn.sec{background:#fff;color:#1E633F;}' +
     '.act-btn:hover{opacity:.92;}' +
     'button:focus-visible,a:focus-visible{outline:2px solid #059669;outline-offset:2px;}' +
     '#msg{margin-top:8px;font-size:11px;color:#065f46;min-height:16px;}' +

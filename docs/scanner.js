@@ -389,6 +389,51 @@
     initTheme();
     el("sessionDateInput").value = todayIso();
     loadQueue();
+
+    let deferredInstallPrompt = null;
+    const isStandalone = () =>
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+    const isIosSafari = () =>
+      /iphone|ipad|ipod/i.test(navigator.userAgent || "") && !/crios|fxios/i.test(navigator.userAgent || "");
+    const updateScannerInstallUi = () => {
+      const btn = el("installScannerBtn");
+      const hint = el("scannerInstallHint");
+      if (!btn || !hint) return;
+      if (isStandalone()) {
+        btn.classList.add("d-none");
+        hint.classList.add("d-none");
+      } else if (deferredInstallPrompt) {
+        btn.classList.remove("d-none");
+        hint.textContent = "Install on your phone to scan attendance completely offline.";
+        hint.classList.remove("d-none");
+      } else if (isIosSafari()) {
+        btn.classList.add("d-none");
+        hint.textContent = "On iPhone/iPad: tap Share, then Add to Home Screen for offline use.";
+        hint.classList.remove("d-none");
+      }
+    };
+    window.addEventListener("beforeinstallprompt", (evt) => {
+      evt.preventDefault();
+      deferredInstallPrompt = evt;
+      updateScannerInstallUi();
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      updateScannerInstallUi();
+    });
+    const instBtn = el("installScannerBtn");
+    if (instBtn) {
+      instBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (e) {}
+        deferredInstallPrompt = null;
+        updateScannerInstallUi();
+      });
+    }
+    updateScannerInstallUi();
+
     if (!apiInfo.valid) {
       const box = el("apiErrorBox");
       box.textContent = apiInfo.error;

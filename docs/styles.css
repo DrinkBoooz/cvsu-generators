@@ -62,7 +62,7 @@
   --warn: #E7BD6A;
   --warn-surface: #3C321D;
   --warn-border: #8F7133;
-  --danger: #B91C1C;
+  --danger: #F1A0A0;
   --danger-hover: #991B1B;
   --danger-surface: #3E2528;
   --danger-border: #8C4B50;
@@ -482,8 +482,19 @@ button.pill-btn.active-type {
 .totp-bar-fill {
   height: 100%;
   width: 100%;
-  background: var(--accent);
+  background: var(--primary);
   transition: width 0.25s linear;
+}
+
+.app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 16px;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

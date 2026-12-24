@@ -1,4 +1,7 @@
 @import "tailwindcss" source(none);
+@theme {
+  --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
 @plugin "daisyui";
 @plugin "daisyui/theme" {
   name: "light";
@@ -8,8 +11,16 @@
   --color-base-200: #edf1ed;
   --color-base-300: #f4f6f3;
   --color-base-content: #1f2822;
-  --color-primary: #047857;
+  --color-primary: #1e633f;
   --color-primary-content: #ffffff;
+  --color-success: #1e633f;
+  --color-success-content: #ffffff;
+  --color-warning: #805600;
+  --color-warning-content: #ffffff;
+  --color-error: #a12d35;
+  --color-error-content: #ffffff;
+  --color-info: #275e8c;
+  --color-info-content: #ffffff;
 }
 @plugin "daisyui/theme" {
   name: "dark";
@@ -19,8 +30,16 @@
   --color-base-200: #29352d;
   --color-base-300: #171e19;
   --color-base-content: #f0f3f0;
-  --color-primary: #10b981;
+  --color-primary: #83b897;
   --color-primary-content: #142319;
+  --color-success: #86c99e;
+  --color-success-content: #142319;
+  --color-warning: #e7bd6a;
+  --color-warning-content: #142319;
+  --color-error: #f1a0a0;
+  --color-error-content: #142319;
+  --color-info: #9bc7ed;
+  --color-info-content: #142319;
 }
 @source "./index.html";
 @source "./js/admin.js";
@@ -85,17 +104,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Event Theme Tokens (default: CvSU Pine Emerald + Gold) */
 :root {
-  --focus-ring: #10b981;
-  --event-accent: #10b981;
-  --event-accent-2: #f59e0b;
-  --event-banner-bg: color-mix(in oklab, #064e3b 24%, transparent);
-  --event-border: color-mix(in oklab, #10b981 40%, transparent);
+  --focus-ring: #9bc7ed;
+  --event-accent: #83b897;
+  --event-accent-2: #e7bd6a;
+  --event-banner-bg: color-mix(in oklab, #1e633f 24%, transparent);
+  --event-border: color-mix(in oklab, #83b897 40%, transparent);
 }
 [data-theme="light"] {
-  --focus-ring: #047857;
-  --event-accent: #047857;
-  --event-banner-bg: color-mix(in oklab, #10b981 11%, transparent);
-  --event-border: color-mix(in oklab, #047857 32%, transparent);
+  --focus-ring: #275e8c;
+  --event-accent: #1e633f;
+  --event-banner-bg: color-mix(in oklab, #1e633f 11%, transparent);
+  --event-border: color-mix(in oklab, #1e633f 32%, transparent);
 }
 body[data-event="christmas"] {
   --event-accent: #10b981;

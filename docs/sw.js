@@ -1,9 +1,10 @@
-const CACHE_NAME = "cvsu-classroom-attendance-v3";
+const CACHE_NAME = "cvsu-classroom-attendance-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./pass.html",
   "./manifest.json",
+  "./scanner-manifest.json",
   "./icon-192.png",
   "./icon-512.png",
   "./styles.css",
@@ -46,6 +47,22 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // Never intercept Grade Consultation Portal subpath; docs/grades/sw.js owns /grades/
   if (url.pathname.includes("/grades/")) return;
+
+  // Network-first for HTML navigations so updates apply immediately and still work offline
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {

@@ -25,7 +25,8 @@ const DEFAULT_MAX_OFFLINE_SYNC_DAYS = 30;
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("CvSU Attendance")
-    .addItem("Setup / Initialize Tabs & Secrets", "setupClassroomSheet")
+    .addItem("Setup / Style Tabs & Secrets", "setupClassroomSheet")
+    .addItem("Get Shareable Attendance Links", "showShareableAttendanceLinks")
     .addItem("Backfill Student QR Tokens", "backfillRosterTokens")
     .addSeparator()
     .addItem("Set / Rotate Instructor PIN (Private)", "promptChangeInstructorPin")
@@ -35,6 +36,144 @@ function onOpen() {
     .addToUi();
 }
 
+function generateRandomDigits_(len) {
+  let out = "";
+  while (out.length < len) {
+    const hex = Utilities.getUuid().replace(/-/g, "");
+    for (let i = 0; i < hex.length && out.length < len; i++) {
+      const code = parseInt(hex.charAt(i), 16);
+      if (code < 10) out += String(code);
+    }
+  }
+  return out.substring(0, len);
+}
+
+function applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet) {
+  const PINE = "#1E633F";
+  const PINE_ALT = "#2A7A50";
+  const SOFT_BG = "#EDF1ED";
+  try {
+    // Config tab
+    cfgSheet.setTabColor(PINE);
+    cfgSheet.setFrozenRows(1);
+    cfgSheet.getRange(1, 1, 1, 2).setBackground(PINE).setFontColor("#FFFFFF").setFontWeight("bold").setVerticalAlignment("middle");
+    cfgSheet.setRowHeight(1, 30);
+    cfgSheet.setColumnWidth(1, 210);
+    cfgSheet.setColumnWidth(2, 420);
+    const cfgRows = cfgSheet.getLastRow();
+    if (cfgRows >= 2) {
+      const keys = cfgSheet.getRange(2, 1, cfgRows - 1, 1).getValues();
+      for (let i = 0; i < keys.length; i++) {
+        const k = String(keys[i][0] || "").trim().toUpperCase();
+        if (k === "CLASS_MODE") {
+          cfgSheet.getRange(i + 2, 2).setDataValidation(
+            SpreadsheetApp.newDataValidation().requireValueInList(["LECTURE_LAB", "LECTURE_ONLY"], true).setAllowInvalid(false).build()
+          );
+        } else if (k === "TOKEN_MODE") {
+          cfgSheet.getRange(i + 2, 2).setDataValidation(
+            SpreadsheetApp.newDataValidation().requireValueInList(["HYBRID", "TOTP_ONLY"], true).setAllowInvalid(false).build()
+          );
+        }
+      }
+    }
+
+    // Roster tab
+    rosterSheet.setTabColor(PINE_ALT);
+    rosterSheet.setFrozenRows(1);
+    rosterSheet.getRange(1, 1, 1, 5).setBackground(PINE).setFontColor("#FFFFFF").setFontWeight("bold").setVerticalAlignment("middle");
+    rosterSheet.setRowHeight(1, 30);
+    rosterSheet.setColumnWidth(1, 130);
+    rosterSheet.setColumnWidth(2, 260);
+    rosterSheet.setColumnWidth(3, 120);
+    rosterSheet.setColumnWidth(4, 150);
+    rosterSheet.setColumnWidth(5, 320);
+
+    // Attendance Log tab
+    logSheet.setTabColor("#805600");
+    logSheet.setFrozenRows(1);
+    logSheet.getRange(1, 1, 1, 9).setBackground(PINE).setFontColor("#FFFFFF").setFontWeight("bold").setVerticalAlignment("middle");
+    logSheet.setRowHeight(1, 30);
+    const widths = [155, 110, 95, 130, 240, 110, 75, 115, 160];
+    for (let c = 0; c < widths.length; c++) {
+      logSheet.setColumnWidth(c + 1, widths[c]);
+    }
+    const markRange = logSheet.getRange("G2:G5000");
+    markRange.setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(["P", "L", "E", "A"], true).setAllowInvalid(true).build()
+    );
+    const rules = [
+      SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("P").setBackground("#E7F0EA").setFontColor("#1E633F").setRanges([markRange]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("L").setBackground("#FFF4D8").setFontColor("#805600").setRanges([markRange]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("E").setBackground("#EAF1F8").setFontColor("#275E8C").setRanges([markRange]).build(),
+      SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo("A").setBackground("#FBEAEC").setFontColor("#A12D35").setRanges([markRange]).build(),
+    ];
+    logSheet.setConditionalFormatRules(rules);
+
+    [cfgSheet, rosterSheet, logSheet].forEach(function (sh) {
+      try {
+        sh.getRange(1, 1, Math.max(2, sh.getLastRow()), sh.getLastColumn()).setFontFamily("Segoe UI");
+      } catch (e) {}
+      try {
+        if (!sh.getBandings().length) {
+          sh.getRange(1, 1, Math.max(2, sh.getLastRow()), sh.getLastColumn()).applyRowBanding()
+            .setHeaderRowColor(PINE).setFirstRowColor("#FFFFFF").setSecondRowColor(SOFT_BG);
+        }
+      } catch (e) {}
+    });
+  } catch (e) {}
+}
+
+function showShareableAttendanceLinks() {
+  const cfg = getConfig_();
+  let webAppUrl = "";
+  try {
+    webAppUrl = ScriptApp.getService().getUrl() || "";
+  } catch (e) {}
+  if (!webAppUrl) {
+    SpreadsheetApp.getUi().alert("Deploy this script as a Web App first (Deploy -> New deployment -> Web app), then open this dialog again.");
+    return;
+  }
+  const base = String(cfg.PORTAL_BASE_URL || DEFAULT_PORTAL_BASE_URL).replace(/\/+$/, "");
+  const encodedApi = encodeURIComponent(webAppUrl);
+  const scannerUrl = base + "/?api=" + encodedApi;
+  const passUrl = base + "/pass.html?api=" + encodedApi;
+  const esc = function (s) {
+    return String(s || "").replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  };
+  const html =
+    '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:"Segoe UI",system-ui,sans-serif;background:#F4F6F3;color:#1F2822;margin:0;padding:16px;font-size:13px;}' +
+    '.box{background:#E7F0EA;border:1px solid #C6D8CC;border-radius:8px;padding:12px;margin-bottom:14px;}' +
+    'label{display:block;font-weight:600;margin:10px 0 4px;}' +
+    'input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #D6DED8;border-radius:6px;background:#FFFFFF;font-family:Consolas,monospace;font-size:12px;}' +
+    '.row{display:flex;gap:8px;margin-top:14px;}' +
+    'button{padding:8px 12px;border-radius:6px;font-weight:600;cursor:pointer;border:1px solid #1E633F;}' +
+    '.pri{background:#1E633F;color:#FFFFFF;}.sec{background:#FFFFFF;color:#1E633F;}' +
+    'button:hover{opacity:.92;}#msg{margin-top:8px;color:#1E633F;font-weight:600;min-height:18px;}' +
+    '</style></head><body>' +
+    '<div class="box"><strong>' + esc(cfg.CLASS_TITLE) + '</strong> (' + esc(cfg.CLASS_ID) + ')<br>' +
+    'Mode: ' + esc(cfg.CLASS_MODE) + ' · QR Mode: ' + esc(cfg.TOKEN_MODE) + '</div>' +
+    '<label>Student QR Pass App URL (installable offline):</label>' +
+    '<input id="passUrl" readonly value="' + esc(passUrl) + '">' +
+    '<label>Instructor Scanner URL (installable offline):</label>' +
+    '<input id="scanUrl" readonly value="' + esc(scannerUrl) + '">' +
+    '<div class="row">' +
+    '<button class="pri" id="cPass">Copy Student Link</button>' +
+    '<button class="sec" id="cScan">Copy Scanner Link</button>' +
+    '</div><div id="msg"></div>' +
+    '<script>' +
+    'function cp(id,label){var el=document.getElementById(id);el.select();document.execCommand("copy");document.getElementById("msg").textContent=label+" copied!";}' +
+    'document.getElementById("cPass").onclick=function(){cp("passUrl","Student QR Pass link");};' +
+    'document.getElementById("cScan").onclick=function(){cp("scanUrl","Instructor Scanner link");};' +
+    '</script></body></html>';
+  SpreadsheetApp.getUi().showModalDialog(
+    HtmlService.createHtmlOutput(html).setWidth(560).setHeight(300),
+    "Shareable Attendance Portal Links"
+  );
+}
+
 function setupClassroomSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const props = PropertiesService.getScriptProperties();
@@ -42,8 +181,10 @@ function setupClassroomSheet() {
   if (!props.getProperty("SECRET_SALT")) {
     props.setProperty("SECRET_SALT", generateRandomHex_(32));
   }
+  let generatedPin = "";
   if (!props.getProperty("USHER_PIN")) {
-    props.setProperty("USHER_PIN", generateRandomHex_(8).toUpperCase());
+    generatedPin = generateRandomDigits_(6);
+    props.setProperty("USHER_PIN", generatedPin);
   }
 
   // Config tab
@@ -56,8 +197,10 @@ function setupClassroomSheet() {
     cfgSheet.appendRow(["CLASS_TITLE", "DCIT 21 - BSCS 1-4"]);
     cfgSheet.appendRow(["CLASS_ID", "BSCS14-2026"]);
     cfgSheet.appendRow(["CLASS_MODE", "LECTURE_LAB"]); // LECTURE_ONLY or LECTURE_LAB
+    cfgSheet.appendRow(["TOKEN_MODE", "HYBRID"]); // HYBRID or TOTP_ONLY
+    cfgSheet.appendRow(["TOTP_PERIOD_SEC", String(DEFAULT_TOTP_PERIOD_SEC)]);
+    cfgSheet.appendRow(["MAX_OFFLINE_SYNC_DAYS", String(DEFAULT_MAX_OFFLINE_SYNC_DAYS)]);
     cfgSheet.appendRow(["PORTAL_BASE_URL", DEFAULT_PORTAL_BASE_URL]);
-    cfgSheet.getRange(1, 1, 1, 2).setFontWeight("bold");
   }
 
   // Roster tab
@@ -67,7 +210,6 @@ function setupClassroomSheet() {
   }
   if (rosterSheet.getLastRow() === 0) {
     rosterSheet.appendRow(["Student ID", "Full Name", "Section", "Pass PIN Hash", "QR Token"]);
-    rosterSheet.getRange(1, 1, 1, 5).setFontWeight("bold");
   }
 
   // Attendance Log tab
@@ -87,14 +229,15 @@ function setupClassroomSheet() {
       "Source",
       "Instructor Label",
     ]);
-    logSheet.getRange(1, 1, 1, 9).setFontWeight("bold");
   }
 
+  applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet);
   backfillRosterTokens();
   try {
-    SpreadsheetApp.getUi().alert(
-      "Setup complete! Default Instructor PIN is 123456 (change it via CvSU Attendance -> Set / Rotate Instructor PIN)."
-    );
+    const msg = generatedPin
+      ? "Setup complete! Your generated Instructor PIN is: " + generatedPin + "\n\nSave it now or change it via CvSU Attendance -> Set / Rotate Instructor PIN."
+      : "Setup and styling complete! Your existing Instructor PIN was preserved.";
+    SpreadsheetApp.getUi().alert(msg);
   } catch (e) {}
 }
 

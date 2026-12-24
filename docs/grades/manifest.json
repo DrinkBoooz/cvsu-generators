@@ -3,9 +3,10 @@
   "short_name": "CvSU Grades",
   "description": "CvSU CEIT Grade Consultation Portal for class standings, personal grade breakdowns, and CEIT form signing.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#064e3b",
+  "background_color": "#F4F6F3",
+  "theme_color": "#1E633F",
   "icons": [
     {
       "src": "./icon-192.png",
