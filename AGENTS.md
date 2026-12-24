@@ -347,7 +347,7 @@ The reference/template deployment for **CvSU Classroom Attendance** (`apps_scrip
 - **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/edit?gid=87297345#gid=87297345`
 - **Google Sheet Copy Template URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/copy`
 - **Apps Script Project ID:** `1DiRaPMCaQHRCnX2aQeMQlk-_4yQvfOu6FANu_zeHR97iBLqGbfjepW9H`
-- **Deployment ID:** `AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI` (deployed `@2`)
+- **Deployment ID:** `AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI` (deployed `@3`)
 - **Deployment Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI/exec`
 - **Instructor Phone Scanner Link:** `https://drinkboooz.github.io/cvsu-generators/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
 - **Student QR Pass Portal Link:** `https://drinkboooz.github.io/cvsu-generators/pass.html?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
@@ -394,7 +394,7 @@ The reference/template deployment for **CvSU Classroom Attendance** (`apps_scrip
 - **Google Sheet Name:** `GradeShowcase`
 - **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1atW3-wQBWjn3Qd_cAaWrCb0B0b20EPMA4pknkru4fIs/edit?gid=61120566#gid=61120566`
 - **Apps Script Project ID:** `1InELJlDo9kpOVCD2aEW0TuDXJQ9h2B3NG4uXnNZ6i4DD75MwkE2v6oG8` (`GradeShowcase`, V8, `Asia/Singapore`)
-- **Deployment ID:** `AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg` (deployed `@51`)
+- **Deployment ID:** `AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg` (deployed `@52`)
 - **Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg/exec`
 - **Google Spreadsheet ID:** `1atW3-wQBWjn3Qd_cAaWrCb0B0b20EPMA4pknkru4fIs` (11 canonical tabs: `Overview Dashboard`, `How to Use & FAQ`, `Settings`, `Student Registry`, `Grade Records`, `Attendance Schedule`, `Signature Approvals`, `Public Showcase`, `Feedback`, `Archive Summary`, `Audit Log`)
 

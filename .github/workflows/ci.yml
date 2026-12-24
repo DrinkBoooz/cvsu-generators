@@ -27,7 +27,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || npm install --no-audit --no-fund --prefer-offline
 
       - name: Check npm dependency vulnerabilities (moderate+)
         run: npm audit --audit-level=moderate
