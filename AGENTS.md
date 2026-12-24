@@ -343,10 +343,11 @@ When instructed to add or create a new form generator from a `.docx` template:
 The reference/template deployment for **CvSU Classroom Attendance** (`apps_script/attendance/Code.gs`, paired with the GitHub Pages offline-first portal at `https://drinkboooz.github.io/cvsu-generators/`) is tracked below for maintenance and verification. Never hardcode this personal deployment URL into public application source code so other instructors remain isolated via their own `/copy` Google Sheet deployments.
 
 - **Account Used:** `danjoseph.ortega@cvsu.edu.ph`
-- **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/edit?gid=1639694686#gid=1639694686`
+- **Google Sheet Name:** `Dan Attendance`
+- **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/edit?gid=87297345#gid=87297345`
 - **Google Sheet Copy Template URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/copy`
 - **Apps Script Project ID:** `1DiRaPMCaQHRCnX2aQeMQlk-_4yQvfOu6FANu_zeHR97iBLqGbfjepW9H`
-- **Deployment ID:** `AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI`
+- **Deployment ID:** `AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI` (deployed `@2`)
 - **Deployment Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI/exec`
 - **Instructor Phone Scanner Link:** `https://drinkboooz.github.io/cvsu-generators/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
 - **Student QR Pass Portal Link:** `https://drinkboooz.github.io/cvsu-generators/pass.html?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
@@ -357,7 +358,7 @@ The reference/template deployment for **CvSU Classroom Attendance** (`apps_scrip
    - Public web portals (`docs/`, `docs/grades/`), Web App JSON/HTML responses (`apps_script/grades/05_WebAppEndpoints.js`, `06_AdminApi.js`), build artifacts, terminal logs, commit messages, and test fixtures must **NEVER** contain real student full names, student numbers/IDs, personal emails, phone numbers, PINs, signatures, or raw grading records.
    - Public-facing showcase payloads must be anonymized/pseudonymized via `apps_script/grades/02_DataSanitizer.js` before leaving the instructor's private Google Sheet.
 2. **Strict Source-Data & Credential Boundary**:
-   - Never commit or push via Clasp: `SCHOOL FILES 2026/`, `SIGNED_OUTPUT/`, `.clasprc.json`, `apps_script/grades/.clasp.json`, `.env`, `.agents/live-test-credentials.md`, or generated student `.xlsx`/`.xls`/`.csv`/`.pdf`/`.docx` exports.
+   - Never commit or push via Clasp: `SCHOOL FILES 2026/`, `SIGNED_OUTPUT/`, `.clasprc.json`, `apps_script/grades/.clasp.json`, `apps_script/attendance/.clasp.json`, `.env`, `.agents/live-test-credentials.md`, or generated student `.xlsx`/`.xls`/`.csv`/`.pdf`/`.docx` exports.
    - Only blank institutional templates (`templates/`, `attendance/`, `test_templates/`) and clearly synthetic test fixtures (`tests/fixtures/`) may be tracked in Git.
 3. **Synthetic Test Data Only**:
    - All tests in `tests/` and `tests/grades/` must use clearly synthetic placeholder records (e.g., `ANON-001`, `Section A`).
@@ -390,8 +391,10 @@ The reference/template deployment for **CvSU Classroom Attendance** (`apps_scrip
 
 ### 4. Grade Consultation Reference Deployment (Maintenance Only — Never Hardcode in Public Code)
 - **Hosted Portal URL:** `https://drinkboooz.github.io/cvsu-generators/grades/` (`?id=<DEPLOYMENT_ID>` for Student, `&admin=1` for Instructor Admin)
+- **Google Sheet Name:** `GradeShowcase`
+- **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1atW3-wQBWjn3Qd_cAaWrCb0B0b20EPMA4pknkru4fIs/edit?gid=61120566#gid=61120566`
 - **Apps Script Project ID:** `1InELJlDo9kpOVCD2aEW0TuDXJQ9h2B3NG4uXnNZ6i4DD75MwkE2v6oG8` (`GradeShowcase`, V8, `Asia/Singapore`)
-- **Deployment ID:** `AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg`
+- **Deployment ID:** `AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg` (deployed `@51`)
 - **Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg/exec`
 - **Google Spreadsheet ID:** `1atW3-wQBWjn3Qd_cAaWrCb0B0b20EPMA4pknkru4fIs` (11 canonical tabs: `Overview Dashboard`, `How to Use & FAQ`, `Settings`, `Student Registry`, `Grade Records`, `Attendance Schedule`, `Signature Approvals`, `Public Showcase`, `Feedback`, `Archive Summary`, `Audit Log`)
 
