@@ -7,7 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const DOCS_DIR = path.resolve(__dirname, '..', '..', 'docs');
+const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs', 'grades');
 const PORT = parseInt(process.env.E2E_PORT || '4173', 10);
 
 const MIME = {
@@ -24,7 +24,7 @@ const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
   let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const fullPath = path.resolve(DOCS_DIR, rel);
-  if (!fullPath.startsWith(DOCS_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+  if ((fullPath !== DOCS_DIR && !fullPath.startsWith(DOCS_DIR + path.sep)) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('Not found');
     return;

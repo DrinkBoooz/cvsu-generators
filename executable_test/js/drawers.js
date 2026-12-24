@@ -89,8 +89,12 @@
         tabs.forEach((t) => {
           const tabBtn = document.getElementById(`helpTab${t}`);
           const content = document.getElementById(`helpContent${t}`);
-          if (tabBtn) tabBtn.classList.toggle("active", t === tabName);
-          if (content) content.classList.toggle("d-none", t !== tabName);
+          const active = t === tabName;
+          if (tabBtn) {
+            tabBtn.classList.toggle("active", active);
+            tabBtn.setAttribute("aria-selected", active ? "true" : "false");
+          }
+          if (content) content.classList.toggle("d-none", !active);
         });
         const tabsContainer = document.querySelector(".drawer-tabs");
         if (tabsContainer) {

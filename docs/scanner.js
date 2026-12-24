@@ -19,6 +19,8 @@
   let lastPayloadAt = 0;
   let isSyncing = false;
   let lastSyncError = "";
+  let flushTimer = null;
+  const UNDO_GRACE_MS = 5000;
 
   const el = (id) => document.getElementById(id);
 
@@ -128,6 +130,18 @@
         if (snap.classTitle) el("classTitle").textContent = snap.classTitle;
         applyClassMode(snap.classMode || "LECTURE_LAB");
         updateSyncBadge();
+      } else if (snap && snap.ok === false && /expired|unauth|invalid/i.test(String(snap.message || snap.status || ""))) {
+        sessionToken = "";
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        el("scannerCard").classList.add("d-none");
+        el("signOutBtn").classList.add("d-none");
+        el("loginCard").classList.remove("d-none");
+        const errBox = el("apiErrorBox");
+        if (errBox) {
+          errBox.textContent = "Session expired. Sign in again to sync queued scans.";
+          errBox.classList.remove("d-none");
+        }
+        updateSyncBadge();
       }
     } catch (e) {
       try {
@@ -185,13 +199,21 @@
     }
   }
 
+  function scheduleFlush() {
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      flushQueue(false);
+    }, UNDO_GRACE_MS);
+  }
+
   function queueScanItem(item) {
     scanQueue.push(item);
     saveQueue();
     const st = rosterMap[item.studentId];
     const name = st ? st[0] : item.studentId;
-    setFeedback(`Queued ${name} as ${item.mark} (${item.sessionType} ${item.sessionDate}).`, "ok");
-    flushQueue(false);
+    setFeedback(`Queued ${name} as ${item.mark} (${item.sessionType} ${item.sessionDate}). Tap Undo within 5s to cancel.`, "ok");
+    scheduleFlush();
   }
 
   function handleIncomingScan(rawPayload, manual) {
@@ -226,7 +248,11 @@
       pendingScan = item;
       el("confirmName").textContent = st ? st[0] : `Student ${sid}`;
       el("confirmMeta").textContent = `${st ? st[2] : sid} · ${st ? st[1] : "Class"} · ${activeType} · Mark: ${activeMark}`;
-      el("confirmCard").classList.remove("d-none");
+      const card = el("confirmCard");
+      card.classList.remove("d-none");
+      try { card.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+      const okBtn = el("confirmOkBtn");
+      if (okBtn) okBtn.focus();
       return;
     }
     queueScanItem(item);
@@ -281,9 +307,15 @@
       if (!ok) return;
     }
     await stopCamera();
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     sessionToken = "";
     pendingScan = null;
-    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    rosterMap = {};
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(ROSTER_KEY);
+      if (scanQueue.length === 0) localStorage.removeItem(QUEUE_KEY);
+    } catch (e) {}
     el("confirmCard").classList.add("d-none");
     el("scannerCard").classList.add("d-none");
     el("signOutBtn").classList.add("d-none");
@@ -319,6 +351,11 @@
       } else {
         errBox.textContent = (res && res.message) || "Invalid instructor PIN.";
         errBox.classList.remove("d-none");
+        const pinEl = el("pinInput");
+        if (pinEl) {
+          pinEl.setAttribute("aria-invalid", "true");
+          pinEl.setAttribute("aria-describedby", "apiErrorBox");
+        }
       }
     } catch (err) {
       errBox.textContent = `Connection failed: ${err && err.message ? err.message : err}`;
@@ -363,6 +400,17 @@
       pendingScan = null;
       el("confirmCard").classList.add("d-none");
       setFeedback("Scan cancelled.", "");
+      const manual = el("manualIdInput");
+      if (manual) manual.focus();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && pendingScan) {
+        pendingScan = null;
+        el("confirmCard").classList.add("d-none");
+        setFeedback("Scan cancelled.", "");
+        const manual = el("manualIdInput");
+        if (manual) manual.focus();
+      }
     });
     el("manualForm").addEventListener("submit", (evt) => {
       evt.preventDefault();
@@ -374,6 +422,10 @@
     el("undoLastBtn").addEventListener("click", () => {
       if (!scanQueue.length) return;
       const removed = scanQueue.pop();
+      if (scanQueue.length === 0 && flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       saveQueue();
       const st = rosterMap[removed.studentId];
       const name = st ? st[0] : removed.studentId;

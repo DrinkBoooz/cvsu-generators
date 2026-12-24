@@ -513,14 +513,36 @@ class TemplateSetManager:
             raise FileNotFoundError(f"Template package not found: {source_zip_path}")
 
         temp_dir = tempfile.mkdtemp(prefix="cvsu_import_")
+        real_temp_dir = os.path.realpath(temp_dir)
+        max_zip_entries = 100
+        max_zip_uncompressed_bytes = 50 * 1024 * 1024
         try:
             with zipfile.ZipFile(source_zip_path, "r") as zf:
-                # Security: Check for path traversal in zip entries
-                for member in zf.namelist():
+                infos = zf.infolist()
+                if len(infos) > max_zip_entries:
+                    raise InvalidTemplateSetError(f"Template package exceeds maximum allowed entries ({max_zip_entries})")
+                total_bytes = 0
+                for info in infos:
+                    member = info.filename
                     norm = os.path.normpath(member)
                     if norm.startswith("..") or os.path.isabs(norm):
                         raise InvalidTemplateSetError(f"Path traversal detected in package member '{member}'")
-                zf.extractall(temp_dir)
+                    dest_path = os.path.realpath(os.path.join(real_temp_dir, norm))
+                    if os.path.commonpath([real_temp_dir, dest_path]) != real_temp_dir:
+                        raise InvalidTemplateSetError(f"Path traversal detected in package member '{member}'")
+                    if info.is_dir():
+                        os.makedirs(dest_path, exist_ok=True)
+                        continue
+                    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+                    with zf.open(info, "r") as src, open(dest_path, "wb") as dst:
+                        while True:
+                            chunk = src.read(65536)
+                            if not chunk:
+                                break
+                            total_bytes += len(chunk)
+                            if total_bytes > max_zip_uncompressed_bytes:
+                                raise InvalidTemplateSetError("Template package exceeds maximum uncompressed size (50 MB)")
+                            dst.write(chunk)
 
             manifest_path = os.path.join(temp_dir, "manifest.json")
             if not os.path.exists(manifest_path):
@@ -539,9 +561,13 @@ class TemplateSetManager:
             for role, entry_dict in raw_templates.items():
                 if role not in CANONICAL_ROLES:
                     continue
-                rel_path = entry_dict.get("file_path", "")
-                full_path = os.path.normpath(os.path.join(temp_dir, rel_path))
-                if not os.path.exists(full_path):
+                rel_path = str(entry_dict.get("file_path", "") or "")
+                if not rel_path or os.path.isabs(rel_path):
+                    raise InvalidTemplateSetError(f"Invalid manifest file_path for role '{role}'")
+                full_path = os.path.realpath(os.path.join(real_temp_dir, rel_path))
+                if os.path.commonpath([real_temp_dir, full_path]) != real_temp_dir:
+                    raise InvalidTemplateSetError(f"Path traversal detected in manifest file_path for role '{role}'")
+                if not os.path.isfile(full_path):
                     continue
 
                 meta_dict = entry_dict.get("display_metadata", {})

@@ -815,24 +815,28 @@ function handleStudentSignup_(ss, payload) {
   if (!emailCheck.ok) return { ok: false, error: emailCheck.error };
 
   // Cheap read-only pre-validation before expensive PBKDF2 hashPin_() (prevents CPU exhaustion DoS)
+  // Unified generic error prevents account/email enumeration oracles (OWASP A07)
+  const genericSignupErr = 'Unable to activate account. Please verify your Student Number, Section, Last Name, and Email, or use Sign In if already activated.';
   const preStudent = findStudentRegistryRow_(ss, normId);
   if (!preStudent || preStudent.status.toUpperCase() !== 'UNCLAIMED' || preStudent.pinHash) {
     recordAuthAttempt_(normId, false, settings);
     checkStudentSprayGuard_(true);
-    return { ok: false, error: 'Account is already activated or not found. Use Sign In instead.' };
+    return { ok: false, error: genericSignupErr };
   }
   if (preStudent.section.toUpperCase() !== section) {
     recordAuthAttempt_(normId, false, settings);
     checkStudentSprayGuard_(true);
-    return { ok: false, error: 'Verification details do not match our records.' };
+    return { ok: false, error: genericSignupErr };
   }
   if (!preStudent.verifyHash || !constantTimeEqual_(hashLastName_(normId, lastName), preStudent.verifyHash)) {
     recordAuthAttempt_(normId, false, settings);
     checkStudentSprayGuard_(true);
-    return { ok: false, error: 'Verification details do not match our records.' };
+    return { ok: false, error: genericSignupErr };
   }
   if (isEmailBoundToAnotherStudent_(ss, emailCheck.email, normId)) {
-    return { ok: false, error: 'That email address is already registered to another account.' };
+    recordAuthAttempt_(normId, false, settings);
+    checkStudentSprayGuard_(true);
+    return { ok: false, error: genericSignupErr };
   }
   if (settings.requireEmailOtpOnSignup) {
     if (!otp) {

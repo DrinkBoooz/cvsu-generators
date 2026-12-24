@@ -450,7 +450,8 @@ class DeterministicTemplateAnalyzer:
 
         with zipfile.ZipFile(docx_path, "r") as z:
             doc_xml = z.read("word/document.xml")
-        root = etree.fromstring(doc_xml)
+        safe_parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
+        root = etree.fromstring(doc_xml, parser=safe_parser)
         body = root.find(w("body"))
         return self.analyze_docx_tree(root, body, docx_path=docx_path, content_hash=content_hash)
 

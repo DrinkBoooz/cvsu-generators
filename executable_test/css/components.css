@@ -1592,6 +1592,12 @@
 
 }
 
+[data-theme="dark"] .btn-cancel-gen:hover {
+
+  color: #142319;
+
+}
+
 .progress-stopwatch {
 
   font-size: 12px;
