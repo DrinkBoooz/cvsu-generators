@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T18:25:00+08:00",
+  "title": "Design System: CvSU Gen — Document Automation & Academic Suite",
+  "extensions": {
+    "colorMeta": {
+      "pine-emerald": {
+        "role": "primary",
+        "displayName": "Pine Emerald",
+        "canonical": "#1E633F",
+        "tonalRamp": ["#0D2B1B", "#123D26", "#174E31", "#1E633F", "#387D58", "#65A17E", "#A7CEB7", "#E7F0EA"]
+      },
+      "pine-emerald-dark": {
+        "role": "primary",
+        "displayName": "Pine Emerald (Dark)",
+        "canonical": "#83B897",
+        "tonalRamp": ["#142319", "#1E3526", "#2B4D38", "#427054", "#609474", "#83B897", "#B4D7BE", "#E4F2E8"]
+      },
+      "web-emerald": {
+        "role": "primary",
+        "displayName": "Web Emerald",
+        "canonical": "#047857",
+        "tonalRamp": ["#022C22", "#064E3B", "#065F46", "#047857", "#059669", "#10B981", "#6EE7B7", "#D1FAE5"]
+      },
+      "gold-seal": {
+        "role": "secondary",
+        "displayName": "Gold Seal",
+        "canonical": "#805600",
+        "tonalRamp": ["#2E1E00", "#4D3300", "#664400", "#805600", "#A8740A", "#D4A74A", "#F0D18A", "#FFF4D8"]
+      },
+      "cobalt-focus": {
+        "role": "secondary",
+        "displayName": "Cobalt Focus",
+        "canonical": "#275E8C",
+        "tonalRamp": ["#10293D", "#193E5C", "#204E75", "#275E8C", "#427CAD", "#6FA1CC", "#A9CBE8", "#EAF2F9"]
+      },
+      "crimson-danger": {
+        "role": "secondary",
+        "displayName": "Crimson Danger",
+        "canonical": "#A12D35",
+        "tonalRamp": ["#3B1014", "#5C191E", "#7D2229", "#A12D35", "#C24B53", "#D88A90", "#EBBCC0", "#FBEAEC"]
+      },
+      "sage-canvas": {
+        "role": "neutral",
+        "displayName": "Sage Canvas",
+        "canonical": "#F4F6F3",
+        "tonalRamp": ["#171E19", "#202A23", "#29352D", "#465249", "#7A857D", "#B6C1B8", "#E3EAE4", "#F4F6F3"]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Ink Primary",
+        "canonical": "#1F2822",
+        "tonalRamp": ["#121814", "#1F2822", "#354038", "#58635B", "#7A857D", "#A5B0A8", "#D6DED8", "#F0F3F0"]
+      }
+    },
+    "typographyMeta": {
+      "title-workspace": { "displayName": "Workspace / Stage Title", "purpose": "Top-level stage headings and portal titles." },
+      "heading-section": { "displayName": "Section Heading", "purpose": "Card headers, modal titles, and workflow groupings." },
+      "body-default": { "displayName": "Body Default", "purpose": "Standard prose, table cells, and instructions." },
+      "label-control": { "displayName": "Control Label", "purpose": "Buttons, tabs, and form labels in sentence case." },
+      "caption-meta": { "displayName": "Caption / Metadata", "purpose": "Secondary timestamps, badge counts, and helper text." },
+      "mono-code": { "displayName": "Monospace Code", "purpose": "File paths, schedule codes, student numbers, and telemetry logs." }
+    },
+    "shadows": [
+      { "name": "header-shadow", "value": "0 1px 2px rgba(0, 0, 0, 0.04)", "purpose": "Subtle grounding under sticky top navigation bar." },
+      { "name": "shadow-card", "value": "0 1px 3px rgba(0, 0, 0, 0.05)", "purpose": "Light surface separation paired with 1px border." },
+      { "name": "shadow-2", "value": "0 8px 24px rgba(0, 0, 0, 0.14)", "purpose": "Floating dialogs, drawers, and modals over scrim." }
+    ],
+    "motion": [
+      { "name": "duration-fast", "value": "100ms", "purpose": "Hover, active press, and focus feedback." },
+      { "name": "duration-standard", "value": "160ms", "purpose": "Panel reveals, drawers, and theme transitions." },
+      { "name": "ease-standard", "value": "ease", "purpose": "Calm, non-bouncy desktop transitions (0ms when reduced-motion)." }
+    ],
+    "breakpoints": [
+      { "name": "mobile-min", "value": "375px" },
+      { "name": "nav-collapse", "value": "600px" },
+      { "name": "touch-comfort", "value": "640px" },
+      { "name": "desktop-min", "value": "880px" },
+      { "name": "focused-max", "value": "960px" },
+      { "name": "workbench-max", "value": "1540px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single primary confirmation action per stage or screen.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Generate documents</button>",
+      "css": ".ds-btn-primary { font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 14px; font-weight: 600; height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: #1E633F; color: #FFFFFF; cursor: pointer; transition: background 100ms ease; } .ds-btn-primary:hover { background: #174E31; } .ds-btn-primary:active { background: #123D26; } .ds-btn-primary:focus-visible { outline: 2px solid #275E8C; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Supporting action paired with a strong >= 3:1 control border.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Browse folder</button>",
+      "css": ".ds-btn-secondary { font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 14px; font-weight: 600; height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid #857F73; background: #FFFFFF; color: #1F2822; cursor: pointer; transition: background 100ms ease; } .ds-btn-secondary:hover { background: #EDF1ED; } .ds-btn-secondary:active { background: #E3EAE4; } .ds-btn-secondary:focus-visible { outline: 2px solid #275E8C; outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive confirmation or cancellation override.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\">Reset term</button>",
+      "css": ".ds-btn-danger { font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 14px; font-weight: 600; height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: #A12D35; color: #FFFFFF; cursor: pointer; transition: background 100ms ease; } .ds-btn-danger:hover { background: #852229; } .ds-btn-danger:active { background: #6B1A20; } .ds-btn-danger:focus-visible { outline: 2px solid #275E8C; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "High-contrast data entry field with crisp focus outline.",
+      "html": "<label class=\"ds-label\">Student Number<input class=\"ds-input\" type=\"text\" placeholder=\"2026-10001\" /></label>",
+      "css": ".ds-label { display: flex; flex-direction: column; gap: 4px; font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 13px; font-weight: 600; color: #1F2822; } .ds-input { font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 14px; height: 34px; padding: 6px 12px; border-radius: 6px; border: 1px solid #857F73; background: #FFFFFF; color: #1F2822; } .ds-input:focus-visible { outline: 2px solid #275E8C; outline-offset: 2px; border-color: #275E8C; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Soft tinted verification or warning badge paired with text.",
+      "html": "<span class=\"ds-badge-ok\">Ready (14 sections)</span> <span class=\"ds-badge-warn\">2 need attention</span>",
+      "css": ".ds-badge-ok, .ds-badge-warn { display: inline-flex; align-items: center; font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; } .ds-badge-ok { background: #E7F0EA; color: #1E633F; border: 1px solid #86B89B; } .ds-badge-warn { background: #FFF4D8; color: #805600; border: 1px solid #D4A74A; }"
+    },
+    {
+      "name": "Workbench Card",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "Solid opaque task card with 1px sage border and restrained shadow.",
+      "html": "<section class=\"ds-card\"><h3 class=\"ds-card-title\">Output destination</h3><p class=\"ds-card-body\">Files are organized by section into CEIT_Forms, Attendance, and Grading Sheets.</p></section>",
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #D6DED8; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); font-family: \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif; } .ds-card-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: #1F2822; } .ds-card-body { margin: 0; font-size: 14px; line-height: 1.45; color: #58635B; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Academic Workbench",
+    "overview": "CvSU Gen is built as a calm, dependable, high-precision institutional workbench for Cavite State University faculty and students. Across its Windows desktop application (executable_test/) and zero-server web portals (docs/ Classroom Attendance and the planned docs/grades/ Grade Consultation Portal), visual craft serves accuracy, scanability, and trust over novelty.\n\nThe system adapts Apple HIG principles of clarity, agency, and progressive disclosure to native Windows desktop ergonomics and mobile-first classroom web workflows. Surfaces use warm pine-tinted neutrals rather than cold sterile gray, paired with deep CvSU Pine Emerald for primary actions and restrained semantic colors for verification, warnings, and blockers.\n\nWe explicitly reject consumer SaaS dashboard clichés, decorative glassmorphism, neon or glowing shadows, unchosen generic blue defaults (#2563EB currently present in docs/styles.css is flagged for replacement in Phase 3), decorative emojis on UI chrome, and artificial productivity metrics.",
+    "keyCharacteristics": [
+      "Warm sage-tinted light neutrals and deep forest dark surfaces verified to WCAG AA/AAA contrast.",
+      "Solid, opaque surfaces separated by crisp 1px borders and tonal layering rather than heavy drop shadows or frosted blurs.",
+      "Native platform typography (Segoe UI Variable on Windows desktop; system sans-serif on mobile/web portals) with tabular-nums for grades, dates, and student counts.",
+      "Explicit touch-target compliance (44px minimum on mobile/coarse pointers) paired with compact desktop control heights (34px default).",
+      "Offline-first, zero-CDN asset delivery across both PyWebView and GitHub Pages surfaces."
+    ],
+    "rules": [
+      {
+        "name": "The One-Role Hue Rule",
+        "body": "Never use the same hue to mean both an interactive primary button and an inert decorative badge; Pine Emerald reserves solid fills for primary actions and soft tinted surfaces (#E7F0EA) for passive status.",
+        "section": "colors"
+      },
+      {
+        "name": "The Zero-Glow Rule",
+        "body": "Interactive states communicate through solid surface contrast and crisp borders, never translucent colored drop shadows (--accent-emerald-glow: transparent).",
+        "section": "colors"
+      },
+      {
+        "name": "The Seasonal Containment Rule",
+        "body": "On the Grade Consultation Portal, configurable seasonal themes (christmas, newyear, valentines, graduation, halloween) may tint only the header top border, event strip, and optional toggleable ambient canvas—never compromising core form legibility or WCAG AA contrast.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sentence-Case Rule",
+        "body": "Write headings, buttons, tabs, and badges in plain sentence case; never use tracked all-caps micro-labels as decoration.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Apply font-variant-numeric: tabular-nums to all grade averages, Final Grades (1.00–5.00), student counts, and attendance tallies so vertical columns align cleanly.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do preserve WCAG AA (>= 4.5:1 text, >= 3:1 UI boundaries) across both Light and Dark modes, including soft badges and secondary buttons.",
+      "Do use CvSU Pine Emerald (#1E633F / #047857) as the unified primary accent across desktop and web portals.",
+      "Do use tabular-nums on grades, percentages, dates, and student counts, and label scores strictly as Average (%) and Final Grade.",
+      "Do enforce 44px minimum touch targets and 16px input font sizes on mobile/coarse-pointer web views.",
+      "Do respect prefers-reduced-motion, cvsu_acc_motion, cvsu_acc_transparency, and user toggles for seasonal effects.",
+      "Do use specific loading verbs (Signing in..., Importing..., Generating...) and keep one obvious primary action per view."
+    ],
+    "donts": [
+      "Don't use generic unbranded blue (#2563EB) as a primary accent on CvSU web portals (replace in docs/styles.css during Phase 3).",
+      "Don't add glowing shadows, glassmorphic blurs, confetti/gamification, or decorative emojis to UI chrome or Google Sheet menus.",
+      "Don't display \"Transmuted\" or \"Transmutation\" or internal engineering/AI jargon (PII-free, Verify Hash, Slice N, Phase N) in user-facing copy.",
+      "Don't duplicate the same warning across a table row, a global banner, and a footer summary—give each warning one authoritative repair location.",
+      "Don't load external CDNs or fonts; keep every stylesheet, script, and icon 100% local/self-hosted."
+    ]
+  }
+}

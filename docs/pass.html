@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,37 +7,62 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="app-shell">
+    <a class="skip-link" href="#mainContent">Skip to main content</a>
+    <main id="mainContent" class="app-shell">
       <header class="card">
-        <h1 id="passClassTitle">CvSU Student QR Pass</h1>
-        <p>Generate and save your offline classroom attendance QR pass on your phone.</p>
+        <div class="header-bar">
+          <div>
+            <h1 id="passClassTitle">CvSU Student QR Pass</h1>
+            <p>Generate and save your offline classroom attendance QR pass on your phone.</p>
+          </div>
+          <div class="header-actions">
+            <button id="themeToggleBtn" class="btn-compact" type="button" aria-pressed="false">Dark mode</button>
+          </div>
+        </div>
       </header>
 
-      <section id="lookupCard" class="card">
-        <div id="passErrorBox" class="status-box status-err d-none"></div>
-        <div>
-          <label for="studentIdInput">Student ID</label>
-          <input id="studentIdInput" type="text" placeholder="e.g. 2026-10001" />
-        </div>
-        <div>
-          <label for="sectionInput">Section</label>
-          <input id="sectionInput" type="text" placeholder="e.g. BSCS 1-4" />
-        </div>
-        <div>
-          <label for="passPinInput">Personal Pass PIN (optional if not set)</label>
-          <input id="passPinInput" type="password" inputmode="numeric" placeholder="Optional 4–6 digit PIN" />
-        </div>
-        <button id="lookupBtn" class="primary" type="button">View My QR Pass</button>
+      <section id="lookupCard" class="card" aria-labelledby="lookupHeading">
+        <h2 id="lookupHeading">Find your pass</h2>
+        <div id="passErrorBox" class="status-box status-err d-none" role="alert"></div>
+        <form id="lookupForm" class="stack-form">
+          <div>
+            <label for="studentIdInput">Student ID</label>
+            <input
+              id="studentIdInput"
+              type="text"
+              placeholder="e.g. 2026-10001"
+              autocomplete="username"
+              required
+            />
+          </div>
+          <div>
+            <label for="sectionInput">Section</label>
+            <input id="sectionInput" type="text" placeholder="e.g. BSCS 1-4" autocomplete="organization" />
+          </div>
+          <div>
+            <label for="passPinInput">Personal Pass PIN (optional)</label>
+            <input
+              id="passPinInput"
+              type="password"
+              inputmode="numeric"
+              placeholder="4–6 digit PIN if assigned"
+              autocomplete="current-password"
+            />
+            <p class="field-hint">Leave blank unless your instructor assigned a personal pass PIN.</p>
+          </div>
+          <button id="lookupBtn" class="primary" type="submit">View my QR pass</button>
+        </form>
       </section>
 
-      <section id="passResultCard" class="card d-none" style="text-align: center">
+      <section id="passResultCard" class="card d-none" style="text-align: center" aria-labelledby="passStudentName">
         <h2 id="passStudentName">Student Name</h2>
-        <p id="passStudentMeta">Student ID • Section</p>
-        <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460"></canvas>
+        <p id="passStudentMeta" class="tabular-nums">Student ID · Section</p>
+        <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460" aria-label="Student attendance QR pass"></canvas>
         <div class="row">
-          <button id="downloadPassBtn" class="primary" type="button">Download QR Pass (PNG)</button>
-          <button id="switchStudentBtn" type="button">Switch Student</button>
+          <button id="downloadPassBtn" class="primary" type="button">Download QR pass (PNG)</button>
+          <button id="switchStudentBtn" type="button">Switch student</button>
         </div>
+        <div id="downloadFeedback" class="status-box status-ok d-none" role="status" aria-live="polite"></div>
       </section>
     </main>
 

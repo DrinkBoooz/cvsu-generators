@@ -80,6 +80,8 @@
 
   <body>
 
+    <a class="skip-link" href="#mainContent">Skip to main content</a>
+
     <!-- ── Top Header Navigation (Sticky Bar) ────────────────────────── -->
 
     <div class="top-nav-bar">
@@ -134,7 +136,7 @@
 
             <div style="display: flex; align-items: center; gap: 8px">
 
-              <span class="brand-title">CvSU Gen</span>
+              <h1 class="brand-title">CvSU Gen</h1>
 
               <span class="badge-version">Release v1.2.0</span>
 
@@ -192,7 +194,7 @@
 
             >
 
-              <span aria-hidden="true">💾</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
 
               <span class="nav-btn-label">Save</span>
 
@@ -212,7 +214,7 @@
 
             >
 
-              <span aria-hidden="true">📂</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
 
               <span class="nav-btn-label">Workspaces</span>
 
@@ -232,7 +234,7 @@
 
             >
 
-              <span aria-hidden="true">📋</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M9 14l2 2 4-4"></path></svg>
 
               <span class="nav-btn-label">Attendance</span>
 
@@ -2746,7 +2748,7 @@
 
             <label class="form-label" style="margin-bottom: 6px"
 
-              >Generated File Artifacts</label
+              >Generated Files</label
 
             >
 
@@ -6930,11 +6932,11 @@
 
                     style="
 
-                      background: var(--accent-emerald);
+                      background: var(--color-accent);
 
-                      color: #fff;
+                      color: var(--color-on-accent);
 
-                      border-color: var(--accent-emerald);
+                      border-color: var(--color-accent);
 
                       font-size: 12px;
 
@@ -7548,7 +7550,7 @@
 
                     onclick="loadSelectedCalendarPresetFromUI()"
 
-                    style="background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); font-size: 12px; padding: 7px 16px;"
+                    style="background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); font-size: 12px; padding: 7px 16px;"
 
                   >
 
@@ -7616,7 +7618,7 @@
 
                     onclick="parseAnnouncementFromUI()"
 
-                    style="background: var(--accent-emerald); color: #fff; border-color: var(--accent-emerald); font-size: 12px; padding: 6px 14px;"
+                    style="background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); font-size: 12px; padding: 6px 14px;"
 
                   >
 
@@ -7780,7 +7782,7 @@
 
                   <div style="align-self: flex-end;">
 
-                    <button type="button" id="btnSaveNewException" class="nav-btn" onclick="saveNewCalendarExceptionFromUI()" style="background: var(--accent-emerald); color: #fff; border-color: var(--accent-emerald); font-size: 11.5px; padding: 5px 12px;">
+                    <button type="button" id="btnSaveNewException" class="nav-btn" onclick="saveNewCalendarExceptionFromUI()" style="background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); font-size: 12px; padding: 5px 12px;">
 
                       Save Exception
 
@@ -9672,11 +9674,13 @@
 
               border-radius: var(--radius-sm);
 
-              background: var(--accent-rose);
+              background: var(--color-danger);
 
-              border-color: var(--accent-rose);
+              color: var(--color-on-accent);
 
-              box-shadow: 0 2px 10px rgba(239, 68, 68, 0.35);
+              border-color: var(--color-danger);
+
+              box-shadow: none;
 
             "
 
@@ -9794,7 +9798,7 @@
             type="password"
             id="attCssoPinInput"
             class="input-field"
-            placeholder="USHER_PIN (for /exec)"
+            placeholder="Instructor PIN"
             aria-label="CSSO Usher PIN"
             autocomplete="off"
             style="width: 145px"

@@ -58,6 +58,25 @@ summary:focus-visible,
   border: 0 !important;
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  padding: 8px 14px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 0 0 var(--radius-control) 0;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
 /* Windows High-Contrast Mode / Forced Colors */
 @media (forced-colors: active) {
   :focus-visible,
