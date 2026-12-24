@@ -8,6 +8,27 @@
  *  - Attendance Log: Timestamp | Session Date | Session Type | Student ID | Full Name | Section | Mark | Source | Instructor Label
  */
 
+const ATTENDANCE_CONFIG = Object.freeze({
+  APP_VERSION: "1.1.0",
+  SLOW_REQUEST_THRESHOLD_MS: 2000,
+  SHEETS: Object.freeze({
+    DASHBOARD: "Overview Dashboard",
+    FAQ: "How to Use & FAQ",
+    CONFIG: "Config",
+    SECTIONS: "Sections",
+    ROSTER: "Roster",
+    LOG: "Attendance Log",
+    AUDIT: "Audit Log",
+  }),
+  EXPECTED_HEADERS: Object.freeze({
+    Config: ["Key", "Value"],
+    Sections: ["Section", "Course Code", "Mode"],
+    Roster: ["Student ID", "Full Name", "Section", "Pass PIN Hash", "QR Token"],
+    "Attendance Log": ["Timestamp", "Session Date", "Session Type", "Student ID", "Full Name", "Section", "Mark", "Source", "Instructor Label"],
+    "Audit Log": ["Timestamp", "Action", "Status", "Actor", "Detail"],
+  }),
+});
+
 const VALID_MARKS = ["P", "A", "L", "E"];
 const VALID_SESSION_TYPES = ["LEC", "LAB"];
 const VALID_CLASS_MODES = ["LECTURE_ONLY", "LECTURE_LAB", "LAB_ONLY"];
@@ -26,6 +47,7 @@ const DEFAULT_MAX_OFFLINE_SYNC_DAYS = 30;
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("CvSU Attendance")
+    .addItem("Open Navigation Sidebar", "openNavigationSidebar")
     .addItem("Setup / Style Tabs & Secrets", "setupClassroomSheet")
     .addItem("Import Sections from Schedule", "showImportSectionsModal")
     .addItem("Get Shareable Attendance Links", "showShareableAttendanceLinks")
@@ -286,6 +308,9 @@ function setupClassroomSheet() {
     auditSheet.getRange(1, 1, 1, 5).setBackground("#1E633F").setFontColor("#FFFFFF").setFontWeight("bold");
   }
 
+  // Overview Dashboard & How to Use & FAQ tabs (Grade Showcase UX parity)
+  setupOverviewAndFaqTabs_(ss);
+
   applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet);
   backfillRosterTokens();
   appendAuditLog_("SETUP", "OK", "Instructor", generatedPin ? "Initialized sheet and generated PIN hash" : "Refreshed styling and tabs");
@@ -369,10 +394,247 @@ function backfillRosterTokens() {
 }
 
 /**
+ * Structured PII-free error logger returning a correlation ID (Grade Showcase parity).
+ */
+function logEndpointError_(endpoint, action, err) {
+  let rand = "";
+  try {
+    rand = Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase();
+  } catch (e) {
+    rand = Math.random().toString(16).slice(2, 10).toUpperCase();
+  }
+  const correlationId = "ERR-" + rand;
+  const message = err && err.message ? String(err.message).slice(0, 300) : String(err || "Unknown error").slice(0, 300);
+  const stack = err && err.stack ? String(err.stack).split("\n").slice(0, 4).join(" | ").slice(0, 500) : "";
+  if (typeof console !== "undefined" && typeof console.error === "function") {
+    console.error(JSON.stringify({
+      correlationId: correlationId,
+      endpoint: String(endpoint || "unknown"),
+      action: String(action || "default"),
+      message: message,
+      stack: stack,
+    }));
+  }
+  return correlationId;
+}
+
+function traceSlowRequest_(endpoint, action, startedAtMs) {
+  const durationMs = Date.now() - startedAtMs;
+  if (durationMs < ATTENDANCE_CONFIG.SLOW_REQUEST_THRESHOLD_MS) return;
+  if (typeof console !== "undefined" && typeof console.warn === "function") {
+    console.warn(JSON.stringify({
+      slowRequest: true,
+      endpoint: String(endpoint || "unknown"),
+      action: String(action || "default"),
+      durationMs: durationMs,
+    }));
+  }
+}
+
+function validateAttendanceSchema_(ss) {
+  const issues = [];
+  let checked = 0;
+  const expectedMap = ATTENDANCE_CONFIG.EXPECTED_HEADERS;
+  Object.keys(expectedMap).forEach(function (name) {
+    const sh = ss ? ss.getSheetByName(name) : null;
+    if (!sh) {
+      issues.push("Missing tab: " + name);
+      return;
+    }
+    checked++;
+    const exp = expectedMap[name];
+    if (sh.getLastRow() < 1) {
+      issues.push("Empty header row: " + name);
+      return;
+    }
+    const hdr = sh.getRange(1, 1, 1, exp.length).getValues()[0];
+    for (let i = 0; i < exp.length; i++) {
+      if (String(hdr[i] || "").trim().toLowerCase() !== exp[i].toLowerCase()) {
+        issues.push(name + " col " + (i + 1) + " expected '" + exp[i] + "'");
+        break;
+      }
+    }
+  });
+  return { healthy: issues.length === 0, checkedSheets: checked, issues: issues };
+}
+
+/**
+ * HTTP GET handler (strictly read-only, zero PII — Grade Showcase parity).
+ */
+function doGet(e) {
+  const startedAt = Date.now();
+  const action = e && e.parameter && e.parameter.action ? String(e.parameter.action).trim().toLowerCase() : "public";
+  const jsonOut = function (obj) {
+    return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const cfg = getConfig_();
+    const schemaHealth = validateAttendanceSchema_(ss);
+    if (action === "health") {
+      return jsonOut({
+        ok: true,
+        version: ATTENDANCE_CONFIG.APP_VERSION,
+        classId: cfg.CLASS_ID,
+        schemaHealth: schemaHealth,
+      });
+    }
+    const secData = loadSectionsMap_(cfg, loadRosterEntries_().list);
+    return jsonOut({
+      ok: true,
+      version: ATTENDANCE_CONFIG.APP_VERSION,
+      classTitle: cfg.CLASS_TITLE,
+      classId: cfg.CLASS_ID,
+      classMode: cfg.CLASS_MODE,
+      sections: secData.sections.map(function (s) { return s.section; }),
+      schemaHealth: schemaHealth,
+    });
+  } catch (err) {
+    const correlationId = logEndpointError_("doGet", action, err);
+    return jsonOut({ ok: false, status: "ERROR", message: "An internal error occurred. Reference: " + correlationId, correlationId: correlationId });
+  } finally {
+    traceSlowRequest_("doGet", action, startedAt);
+  }
+}
+
+function setupOverviewAndFaqTabs_(ss) {
+  const PINE = "#1E633F";
+  const SOFT = "#E7F0EA";
+
+  // Overview Dashboard tab (bounded Excel-safe formulas)
+  let dash = ss.getSheetByName(ATTENDANCE_CONFIG.SHEETS.DASHBOARD);
+  if (!dash) {
+    dash = ss.insertSheet(ATTENDANCE_CONFIG.SHEETS.DASHBOARD, 0);
+  }
+  try {
+    dash.setTabColor(PINE);
+    dash.clear();
+    dash.setColumnWidth(1, 220);
+    dash.setColumnWidth(2, 140);
+    dash.setColumnWidth(3, 240);
+    dash.getRange("A1:C1").merge().setValue("CvSU Classroom Attendance — Overview Dashboard")
+      .setBackground(PINE).setFontColor("#FFFFFF").setFontWeight("bold").setFontSize(13).setVerticalAlignment("middle");
+    dash.setRowHeight(1, 34);
+
+    const kpis = [
+      ["Metric", "Value", "Notes"],
+      ["App Version", ATTENDANCE_CONFIG.APP_VERSION, "Grade Showcase parity"],
+      ["Total Sections", "=COUNTA(Sections!$A$2:$A$500)", "From Sections tab"],
+      ["Roster Rows", "=COUNTA(Roster!$A$2:$A$5000)", "Registered student rows"],
+      ["Attendance Records", "=COUNTA('Attendance Log'!$A$2:$A$5000)", "Deduplicated per date/type/section"],
+      ["Present (P)", '=COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"P")', "Total Present marks"],
+      ["Late (L)", '=COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"L")', "Total Late marks"],
+      ["Excused (E)", '=COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"E")', "Total Excused marks"],
+      ["Absent (A)", '=COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"A")', "Total Absent marks"],
+      ["Attendance Rate (P+L+E)", '=IF(COUNTA(\'Attendance Log\'!$G$2:$G$5000)=0,0,(COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"P")+COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"L")+COUNTIF(\'Attendance Log\'!$G$2:$G$5000,"E"))/COUNTA(\'Attendance Log\'!$G$2:$G$5000))', "Share of non-absent records"],
+    ];
+    dash.getRange(2, 1, kpis.length, 3).setValues(kpis);
+    dash.getRange(2, 1, 1, 3).setBackground(SOFT).setFontWeight("bold");
+    dash.getRange("B11").setNumberFormat("0.0%");
+
+    const navHeaderRow = 13;
+    dash.getRange(navHeaderRow, 1, 1, 2).setValues([["Quick Navigation", "Open Tab"]]).setBackground(SOFT).setFontWeight("bold");
+    const navTargets = [
+      ["Sections", "Manage classes & Lecture/Lab modes"],
+      ["Roster", "Student ID, Name, Section & PIN hashes"],
+      ["Attendance Log", "Recorded P/A/L/E scans"],
+      ["Audit Log", "PIN rotations, imports & login events"],
+      ["Config", "Class title, DEPLOYMENT_ID & QR settings"],
+      ["How to Use & FAQ", "Setup steps & troubleshooting"],
+    ];
+    for (let i = 0; i < navTargets.length; i++) {
+      const targetName = navTargets[i][0];
+      const targetSh = ss.getSheetByName(targetName);
+      const gid = targetSh && typeof targetSh.getSheetId === "function" ? targetSh.getSheetId() : null;
+      dash.getRange(navHeaderRow + 1 + i, 1).setValue(targetName + " — " + navTargets[i][1]);
+      if (gid !== null) {
+        dash.getRange(navHeaderRow + 1 + i, 2).setFormula('=HYPERLINK("#gid=' + gid + '","Go to ' + targetName + '")');
+      } else {
+        dash.getRange(navHeaderRow + 1 + i, 2).setValue(targetName);
+      }
+    }
+    dash.setFrozenRows(1);
+  } catch (e) {}
+
+  // How to Use & FAQ tab
+  let faq = ss.getSheetByName(ATTENDANCE_CONFIG.SHEETS.FAQ);
+  if (!faq) {
+    faq = ss.insertSheet(ATTENDANCE_CONFIG.SHEETS.FAQ, 1);
+  }
+  try {
+    faq.setTabColor("#275E8C");
+    if (faq.getLastRow() === 0) {
+      faq.setColumnWidth(1, 220);
+      faq.setColumnWidth(2, 560);
+      const rows = [
+        ["Topic", "Instructions"],
+        ["1. First-Time Setup", "Run CvSU Attendance -> Setup / Style Tabs & Secrets. Save your generated Instructor PIN."],
+        ["2. Import Sections", "Open the Attendance Scanner Web App -> Import sections from schedule (.xlsx), or use CvSU Attendance -> Import Sections from Schedule."],
+        ["3. Import Roster", "Paste Student ID, Full Name, Section into Roster, then run CvSU Attendance -> Backfill Student QR Tokens."],
+        ["4. Share Links", "Click CvSU Attendance -> Get Shareable Attendance Links. Links use clean ?id=<DEPLOYMENT_ID> format matching Grade Showcase."],
+        ["5. Workspace (/a/cvsu.edu.ph/) Note", "If the modal link differs from Deploy -> Manage deployments, add DEPLOYMENT_ID to the Config tab."],
+        ["6. Offline QR Passes", "Students open pass.html?id=... once, pick their section, install the app, and their rotating QR works offline."],
+        ["7. Privacy (RA 10173)", "Roster holds names strictly inside your private Google Sheet so you can verify physical School IDs in class. Zero names are exposed publicly."],
+      ];
+      faq.getRange(1, 1, rows.length, 2).setValues(rows);
+      faq.getRange(1, 1, 1, 2).setBackground(PINE).setFontColor("#FFFFFF").setFontWeight("bold");
+      faq.setFrozenRows(1);
+    }
+  } catch (e) {}
+}
+
+/**
+ * Public allowlisted callback for google.script.run in the Navigation Sidebar (no trailing underscore).
+ */
+function navigateToSheet(sheetName) {
+  const allow = [
+    ATTENDANCE_CONFIG.SHEETS.DASHBOARD,
+    ATTENDANCE_CONFIG.SHEETS.FAQ,
+    ATTENDANCE_CONFIG.SHEETS.CONFIG,
+    ATTENDANCE_CONFIG.SHEETS.SECTIONS,
+    ATTENDANCE_CONFIG.SHEETS.ROSTER,
+    ATTENDANCE_CONFIG.SHEETS.LOG,
+    ATTENDANCE_CONFIG.SHEETS.AUDIT,
+  ];
+  const name = String(sheetName || "").trim();
+  if (allow.indexOf(name) < 0) return { ok: false, message: "Sheet not allowed." };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh) return { ok: false, message: "Tab not found: " + name };
+  sh.activate();
+  return { ok: true, sheet: name };
+}
+
+function openNavigationSidebar() {
+  const buttons = [
+    ATTENDANCE_CONFIG.SHEETS.DASHBOARD,
+    ATTENDANCE_CONFIG.SHEETS.FAQ,
+    ATTENDANCE_CONFIG.SHEETS.CONFIG,
+    ATTENDANCE_CONFIG.SHEETS.SECTIONS,
+    ATTENDANCE_CONFIG.SHEETS.ROSTER,
+    ATTENDANCE_CONFIG.SHEETS.LOG,
+    ATTENDANCE_CONFIG.SHEETS.AUDIT,
+  ].map(function (n) {
+    return '<button data-sh="' + n + '">' + n + "</button>";
+  }).join("");
+  const html =
+    '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:"Segoe UI",system-ui,sans-serif;background:#F4F6F3;color:#1F2822;margin:0;padding:12px;}' +
+    'h3{margin:0 0 10px;font-size:14px;color:#1E633F;}' +
+    'button{display:block;width:100%;text-align:left;margin-bottom:8px;padding:9px 12px;border-radius:6px;border:1px solid #D6DED8;background:#FFFFFF;color:#1F2822;font-weight:600;cursor:pointer;}' +
+    'button:hover{background:#E7F0EA;border-color:#1E633F;}' +
+    '</style></head><body><h3>CvSU Attendance</h3>' + buttons +
+    '<script>document.querySelectorAll("button[data-sh]").forEach(function(b){b.onclick=function(){google.script.run.navigateToSheet(b.getAttribute("data-sh"));};});</script>' +
+    "</body></html>";
+  SpreadsheetApp.getUi().showSidebar(HtmlService.createHtmlOutput(html).setTitle("Attendance Navigation"));
+}
+
+/**
  * JSON API endpoint for the standalone GitHub Pages portal (docs/) and CvSU Gen Desktop App.
  * Accepts text/plain JSON payloads to avoid CORS preflight requests.
  */
 function doPost(e) {
+  const startedAt = Date.now();
+  let actionName = "default";
   const requestId = Utilities.getUuid().substring(0, 8);
   const jsonOut = function (obj) {
     return ContentService.createTextOutput(
@@ -393,12 +655,14 @@ function doPost(e) {
 
   try {
     const action = String((body && body.action) || "").trim();
+    if (action) actionName = action;
     if (action === "ping") {
       const cfg = getConfig_();
       const secData = loadSectionsMap_(cfg, loadRosterEntries_().list);
       return jsonOut({
         ok: true,
         status: "OK",
+        version: ATTENDANCE_CONFIG.APP_VERSION,
         classTitle: cfg.CLASS_TITLE,
         classId: cfg.CLASS_ID,
         eventId: cfg.CLASS_ID,
@@ -447,8 +711,10 @@ function doPost(e) {
     }
     return jsonOut({ ok: false, status: "ERROR", message: "Unknown API action." });
   } catch (err) {
-    console.error("doPost error [" + requestId + "]:", err && err.stack ? err.stack : err);
-    return jsonOut({ ok: false, status: "ERROR", message: "An internal error occurred. Reference: " + requestId });
+    const correlationId = logEndpointError_("doPost", actionName, err);
+    return jsonOut({ ok: false, status: "ERROR", message: "An internal error occurred. Reference: " + correlationId, correlationId: correlationId });
+  } finally {
+    traceSlowRequest_("doPost", actionName, startedAt);
   }
 }
 

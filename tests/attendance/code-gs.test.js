@@ -387,7 +387,18 @@ function run() {
     'https://script.google.com/macros/s/AKfycbTEST123456/exec'
   );
 
-  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-14 checks passed)');
+  // A-BE-15: doGet(?action=health), schemaHealth, APP_VERSION & navigateToSheet allowlist
+  const healthOut = JSON.parse(h.ctx.doGet({ parameter: { action: 'health' } }).getContent());
+  assert.strictEqual(healthOut.ok, true);
+  assert.strictEqual(healthOut.version, '1.1.0');
+  assert.strictEqual(healthOut.schemaHealth.healthy, true);
+  const pubGet = JSON.parse(h.ctx.doGet({ parameter: {} }).getContent());
+  assert.strictEqual(pubGet.ok, true);
+  assert.ok(Array.isArray(pubGet.sections) && pubGet.sections.length >= 3);
+  assert.strictEqual(pubGet.roster, undefined);
+  assert.strictEqual(h.ctx.navigateToSheet('EvilTab').ok, false);
+
+  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-15 checks passed)');
 }
 
 run();
