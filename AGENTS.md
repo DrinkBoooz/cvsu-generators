@@ -404,3 +404,16 @@ All user-facing text in the desktop app (`executable_test/`), web portals (`docs
 3. **Concise Academic Copy**: Avoid em-dash (`—`) clutter in titles, headings, form labels, and email subjects; keep helper text to one concise sentence.
 4. **Clean View-Source & DevTools Surface**: Wrap all password/PIN inputs in `<form>` elements with proper `autocomplete` attributes (zero DevTools form warnings), and use specific loading verbs (`Signing in...`, `Saving...`, `Importing...`, `Generating...`) instead of generic `Working...`.
 5. **Official CvSU Grading Terminology**: Never display `"Transmuted"` or `"Transmutation"` in student or admin UI labels. Always use **`Average (%)`** for the computed percentage score (Col `T`) and **`Final Grade`** for the official CvSU grade equivalent (`1.00–5.00`, Col `V`).
+
+## Project-Specific Rules & Skills Anchor (`.agents/`)
+
+The following workspace-local rules and skills migrated from `CVSU-GRADE-SHOWCASE` are anchored here as authoritative operational companions to `AGENTS.md` (Priority 0 directives in `AGENTS.md` always supersede lower-level files on conflict):
+
+### Conditional Rules (`.agents/rules/`)
+- **`.agents/rules/clasp-webapp-deploy.md`**: Apply whenever editing Grade Consultation Portal Apps Script modules (`apps_script/grades/00_Config.js`–`06_AdminApi.js`), `docs/grades/index.html`, `docs/grades/ooxml-browser.js`, `apps_script/grades/appsscript.json`, or running `clasp push` / in-place Web App redeployments (`clasp deploy -i <DEPLOYMENT_ID>`).
+- **`.agents/rules/instructor-writing-style.md`**: Apply whenever drafting, rewriting, or humanizing emails, student replies, class announcements, or personal messages for the instructor (Sir Dan).
+
+### Domain Skills (`.agents/skills/`)
+- **`.agents/skills/school-files-ooxml/SKILL.md`**: Reference for parsing CvSU `.xlsx` grading sheets and non-destructively stamping `.docx` CEIT Quality Forms and Attendance tables without altering Word formatting or exposing student PII.
+- **`.agents/skills/activity-generator/SKILL.md`**: Generates complete, standards-aligned academic activity packages (Activity Sheet, Rubric, Answer/Solution Reference, and Grading Sheet) in CvSU/CEIT academic style.
+- **`.agents/skills/activity-checker/SKILL.md`**: Evaluates and grades student submissions for Laboratory activities, Portfolio tasks, and Practical Examinations with structured scoring tables, feedback, and originality reporting.
