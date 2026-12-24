@@ -22,6 +22,7 @@ import json
 import os
 import re
 import socket
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -32,6 +33,7 @@ import openpyxl
 
 from modules.common.attendance_store import AttendanceStore
 from modules.common.docx_utils import get_full_text, load_docx, w
+from modules.common.logger import logger
 from modules.generators.attendance_gen import MONTHS
 
 MAX_REMOTE_BYTES = 5 * 1024 * 1024  # 5 MB safety cap
@@ -279,8 +281,8 @@ def _sync_rows_into_store(
 
     students = store.get_section_students(section_key)
     known_ids = {st["student_id"] for st in students}
-    updated = 0
     skipped = 0
+    batch_entries: List[Dict[str, Any]] = []
 
     if date_cols:
         # Wide matrix layout
@@ -297,15 +299,16 @@ def _sync_rows_into_store(
                 status = normalize_attendance_status(row[c_idx])
                 if not status:
                     continue
-                store.set_mark(
-                    section_key=section_key,
-                    student_id=sid,
-                    session_date=iso_date,
-                    status=status,
-                    source="sheet_sync",
-                    note="wide_sheet_sync",
+                batch_entries.append(
+                    {
+                        "student_id": sid,
+                        "session_date": iso_date,
+                        "status": status,
+                        "source": "sheet_sync",
+                        "note": "wide_sheet_sync",
+                    }
                 )
-                updated += 1
+        updated = store.bulk_upsert_marks(section_key, batch_entries, default_source="sheet_sync")
         return {"ok": True, "mode": "wide_matrix", "updated": updated, "skipped": skipped}
 
     # Tall log layout (e.g. CSSO Attendance Log / Verified Attendance)
@@ -337,16 +340,17 @@ def _sync_rows_into_store(
         if not status:
             skipped += 1
             continue
-        store.set_mark(
-            section_key=section_key,
-            student_id=sid,
-            session_date=iso_date,
-            status=status,
-            source="sheet_sync",
-            note="tall_log_sync",
+        batch_entries.append(
+            {
+                "student_id": sid,
+                "session_date": iso_date,
+                "status": status,
+                "source": "sheet_sync",
+                "note": "tall_log_sync",
+            }
         )
-        updated += 1
 
+    updated = store.bulk_upsert_marks(section_key, batch_entries, default_source="sheet_sync")
     return {"ok": True, "mode": "tall_log", "updated": updated, "skipped": skipped}
 
 
@@ -416,8 +420,8 @@ def sync_from_docx(
                 break
 
         known_ids = {st["student_id"] for st in store.get_section_students(section_key)}
-        updated = 0
         skipped = 0
+        batch_entries: List[Dict[str, Any]] = []
 
         for tr in trs[2:]:
             cells = [get_full_text(tc).strip() for tc in tr.findall(w("tc"))]
@@ -434,16 +438,17 @@ def sync_from_docx(
                 status = normalize_attendance_status(cells[c_idx])
                 if not status:
                     continue
-                store.set_mark(
-                    section_key=section_key,
-                    student_id=sid,
-                    session_date=iso_date,
-                    status=status,
-                    source="sheet_sync",
-                    note="docx_sync",
+                batch_entries.append(
+                    {
+                        "student_id": sid,
+                        "session_date": iso_date,
+                        "status": status,
+                        "source": "sheet_sync",
+                        "note": "docx_sync",
+                    }
                 )
-                updated += 1
 
+        updated = store.bulk_upsert_marks(section_key, batch_entries, default_source="sheet_sync")
         return {"ok": True, "mode": "docx", "updated": updated, "skipped": skipped}
     finally:
         zin.close()
@@ -654,12 +659,16 @@ def _post_csso_json(url: str, payload: Dict[str, Any], timeout: int = 20) -> Dic
         },
         method="POST",
     )
+    t0 = time.perf_counter()
     opener = urllib.request.build_opener(_SafeHTTPSRedirectHandler(MAX_REDIRECTS))
     with opener.open(req, timeout=timeout) as resp:
         data = resp.read(MAX_REMOTE_BYTES + 1)
         if len(data) > MAX_REMOTE_BYTES:
             raise ValueError("CSSO Web App response exceeds 5 MB safety limit.")
         raw_text = data.decode("utf-8-sig", errors="replace").strip()
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if elapsed_ms > 500.0:
+        logger.warning(f"Slow Apps Script POST ({payload.get('action')}): {elapsed_ms:.0f}ms")
     if not raw_text:
         return {"ok": False, "message": "Empty response from Google Apps Script."}
     return json.loads(raw_text)
@@ -775,8 +784,8 @@ def sync_from_csso_webapp(
     enrolled = {st["student_id"] for st in ledger.get("students", [])}
     existing_records = ledger.get("records", {})
 
-    scanned_matched = 0
     preserved_overrides = 0
+    batch_entries: List[Dict[str, Any]] = []
     for sid, mark in sorted(incoming_marks.items()):
         if enrolled and sid not in enrolled:
             continue
@@ -784,15 +793,16 @@ def sync_from_csso_webapp(
         if cur_status in ("L", "E") and mark == "P":
             preserved_overrides += 1
             continue
-        store.set_mark(
-            section_key=section_key,
-            student_id=sid,
-            session_date=iso_date,
-            status=mark,
-            source="sheet_sync",
-            note=f"sheet:{event_id or 'classroom'}",
+        batch_entries.append(
+            {
+                "student_id": sid,
+                "session_date": iso_date,
+                "status": mark,
+                "source": "sheet_sync",
+                "note": f"sheet:{event_id or 'classroom'}",
+            }
         )
-        scanned_matched += 1
+    scanned_matched = store.bulk_upsert_marks(section_key, batch_entries, default_source="sheet_sync")
 
     marked_absent = 0
     if mark_unseen_absent:

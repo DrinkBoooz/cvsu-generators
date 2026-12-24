@@ -67,6 +67,9 @@ def test_code_gs_implements_classroom_pale_lec_lab_protocol():
     # Must NOT be a 3-stage campus event checkpoint system
     assert "Mid-Event" not in src, "Classroom Code.gs should not use 3-stage Mid-Event checkpoints"
 
+    # Batch handler must write via single setValues() RPC rather than N+1 appendRow() loop
+    assert ".setValues(rowsToAppend)" in src, "recordClassroomBatch_ must batch-write rows via setValues()"
+
 
 def test_docs_portal_is_zero_cdn_and_offline_first():
     cdn_re = re.compile(r"https?://(?:cdn\.|unpkg\.com|cdnjs\.|fonts\.googleapis\.com|jsdelivr\.net)", re.I)

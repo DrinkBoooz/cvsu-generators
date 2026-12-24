@@ -13,13 +13,17 @@ import re
 import secrets
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from modules.common.logger import logger
+
 VALID_STATUSES = ("P", "A", "L", "E", "")
 VALID_SOURCES = ("manual", "qr", "sheet_sync", "bulk", "import")
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SLOW_DB_THRESHOLD_MS = 500.0
 
 
 def _utc_now_iso() -> str:
@@ -40,8 +44,35 @@ class AttendanceStore:
     def __init__(self, db_path: Optional[str] = None):
         self.db_path = os.path.abspath(db_path) if db_path else _default_db_path()
         self._lock = threading.RLock()
+        self._conn: Optional[sqlite3.Connection] = None
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_schema()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._conn = None
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def _get_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
+            conn.execute("PRAGMA temp_store = MEMORY;")
+            conn.execute("PRAGMA foreign_keys = ON;")
+            self._conn = conn
+        return self._conn
 
     @classmethod
     def get_instance(cls) -> "AttendanceStore":
@@ -77,21 +108,17 @@ class AttendanceStore:
 
     @contextmanager
     def _connect(self):
-        conn = sqlite3.connect(self.db_path, timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA foreign_keys = ON;")
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
+        with self._lock:
+            conn = self._get_conn()
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
 
     def _init_schema(self) -> None:
         with self._lock, self._connect() as conn:
-            conn.execute("PRAGMA journal_mode = WAL;")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS sections (
@@ -117,6 +144,9 @@ class AttendanceStore:
                     FOREIGN KEY (section_key) REFERENCES sections(section_key) ON DELETE CASCADE
                 );
 
+                CREATE INDEX IF NOT EXISTS idx_students_section_sort
+                    ON section_students (section_key, sort_order, student_name);
+
                 CREATE TABLE IF NOT EXISTS attendance_records (
                     section_key TEXT NOT NULL,
                     student_id TEXT NOT NULL,
@@ -131,6 +161,9 @@ class AttendanceStore:
 
                 CREATE INDEX IF NOT EXISTS idx_attendance_section_date
                     ON attendance_records (section_key, session_date);
+
+                CREATE INDEX IF NOT EXISTS idx_attendance_section_student
+                    ON attendance_records (section_key, student_id);
 
                 CREATE TABLE IF NOT EXISTS qr_config (
                     section_key TEXT PRIMARY KEY,
@@ -245,11 +278,22 @@ class AttendanceStore:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT s.*,
-                       (SELECT COUNT(*) FROM section_students st WHERE st.section_key = s.section_key) AS student_count,
-                       (SELECT COUNT(DISTINCT session_date) FROM attendance_records ar
-                        WHERE ar.section_key = s.section_key AND ar.status != '') AS session_count
+                SELECT s.section_key, s.course_sec, s.sched_code, s.subject, s.instructor,
+                       s.semester, s.room, s.schedule, s.has_lab, s.updated_at,
+                       COALESCE(st.student_count, 0) AS student_count,
+                       COALESCE(ar.session_count, 0) AS session_count
                 FROM sections s
+                LEFT JOIN (
+                    SELECT section_key, COUNT(*) AS student_count
+                    FROM section_students
+                    GROUP BY section_key
+                ) st ON st.section_key = s.section_key
+                LEFT JOIN (
+                    SELECT section_key, COUNT(DISTINCT session_date) AS session_count
+                    FROM attendance_records
+                    WHERE status != ''
+                    GROUP BY section_key
+                ) ar ON ar.section_key = s.section_key
                 ORDER BY s.course_sec ASC, s.sched_code ASC
                 """
             ).fetchall()
@@ -404,6 +448,68 @@ class AttendanceStore:
             "status": norm_status,
             "updated": updated,
         }
+
+    def bulk_upsert_marks(
+        self,
+        section_key: str,
+        entries: Iterable[Dict[str, Any]],
+        default_source: str = "sheet_sync",
+    ) -> int:
+        """
+        Batch-upsert attendance marks in a single SQLite transaction (eliminates N+1 commits
+        and redundant summary queries during CSV/XLSX/DOCX/Google Sheet syncs).
+        Each entry: {"student_id", "session_date", "status", optional "source", "remarks", "note"}.
+        """
+        t0 = time.perf_counter()
+        now = _utc_now_iso()
+        upsert_rows: List[Tuple[str, str, str, str, str, str, str]] = []
+        audit_rows: List[Tuple[str, str, str, str, str, str, str]] = []
+
+        for item in entries:
+            norm_id = self.normalize_student_id(item.get("student_id") or "")
+            if not norm_id:
+                continue
+            iso_date = self.validate_iso_date(item.get("session_date") or "")
+            norm_status = self.validate_status(item.get("status") or "")
+            if not norm_status:
+                continue
+            src = item.get("source") or default_source
+            clean_src = src if src in VALID_SOURCES else default_source
+            remarks = str(item.get("remarks") or "")
+            note = str(item.get("note") or remarks or "")
+            upsert_rows.append((section_key, norm_id, iso_date, norm_status, clean_src, remarks, now))
+            audit_rows.append((section_key, norm_id, iso_date, norm_status, clean_src, note, now))
+
+        if not upsert_rows:
+            return 0
+
+        with self._lock, self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO attendance_records (
+                    section_key, student_id, session_date, status, source, remarks, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(section_key, student_id, session_date) DO UPDATE SET
+                    status = excluded.status,
+                    source = excluded.source,
+                    remarks = CASE WHEN excluded.remarks != '' THEN excluded.remarks ELSE attendance_records.remarks END,
+                    updated_at = excluded.updated_at
+                """,
+                upsert_rows,
+            )
+            conn.executemany(
+                """
+                INSERT INTO scan_audit_log (
+                    section_key, student_id, session_date, status, source, token_or_note, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                audit_rows,
+            )
+
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if elapsed_ms > SLOW_DB_THRESHOLD_MS:
+            logger.warning(f"Slow SQLite bulk_upsert_marks ({len(upsert_rows)} rows): {elapsed_ms:.1f}ms")
+        return len(upsert_rows)
 
     @staticmethod
     def _compute_student_summary_conn(conn: sqlite3.Connection, section_key: str, norm_id: str) -> Dict[str, int]:
@@ -575,8 +681,9 @@ class AttendanceStore:
             "updated_at": now,
         }
 
-    def get_audit_log(self, section_key: str, limit: int = 100) -> List[Dict[str, Any]]:
+    def get_audit_log(self, section_key: str, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         safe_limit = max(1, min(int(limit), 500))
+        safe_offset = max(0, int(offset))
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 """
@@ -584,8 +691,8 @@ class AttendanceStore:
                 FROM scan_audit_log
                 WHERE section_key = ?
                 ORDER BY id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (section_key, safe_limit),
+                (section_key, safe_limit, safe_offset),
             ).fetchall()
             return [dict(r) for r in rows]

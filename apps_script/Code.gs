@@ -439,13 +439,7 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
   };
 }
 
-function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, mark, manualMode) {
-  const cfg = getConfig_();
-  const sess = verifySessionToken_(sessionToken, cfg);
-  if (!sess.ok) {
-    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
-  }
-
+function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode) {
   const normMark = normalizeMark_(mark || "P");
   if (!normMark) {
     return { ok: false, status: "INVALID_MARK", message: "Mark must be P, A, L, or E." };
@@ -471,10 +465,32 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
     }
   }
 
-  const rosterMap = loadRosterMap_();
   const student = rosterMap[normId];
   if (!student) {
     return { ok: false, status: "NOT_FOUND", message: "Student ID not found in class roster." };
+  }
+
+  return {
+    ok: true,
+    student: student,
+    isoDate: isoDate,
+    normType: normType,
+    normMark: normMark,
+    source: manualMode ? "MANUAL" : "QR",
+  };
+}
+
+function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, mark, manualMode) {
+  const cfg = getConfig_();
+  const sess = verifySessionToken_(sessionToken, cfg);
+  if (!sess.ok) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
+  }
+
+  const rosterMap = loadRosterMap_();
+  const v = _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode);
+  if (!v.ok) {
+    return v;
   }
 
   const lock = LockService.getScriptLock();
@@ -484,13 +500,13 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
     const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
     logSheet.appendRow([
       ts,
-      isoDate,
-      normType,
-      student.rawStudentId,
-      student.fullName,
-      student.section,
-      normMark,
-      manualMode ? "MANUAL" : "QR",
+      v.isoDate,
+      v.normType,
+      v.student.rawStudentId,
+      v.student.fullName,
+      v.student.section,
+      v.normMark,
+      v.source,
       sess.label,
     ]);
   } finally {
@@ -500,13 +516,13 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
   return {
     ok: true,
     status: "ACCEPTED",
-    studentId: student.studentId,
-    rawStudentId: student.rawStudentId,
-    fullName: student.fullName,
-    section: student.section,
-    sessionDate: isoDate,
-    sessionType: normType,
-    mark: normMark,
+    studentId: v.student.studentId,
+    rawStudentId: v.student.rawStudentId,
+    fullName: v.student.fullName,
+    section: v.student.section,
+    sessionDate: v.isoDate,
+    sessionType: v.normType,
+    mark: v.normMark,
   };
 }
 
@@ -517,21 +533,70 @@ function recordClassroomBatch_(sessionToken, scans) {
     return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
   }
   const list = Array.isArray(scans) ? scans : [];
+  if (list.length === 0) {
+    return { ok: true, status: "OK", processed: 0, results: [] };
+  }
+
+  // Load Roster ONCE for the entire batch (eliminates N+1 Sheet reads)
+  const rosterMap = loadRosterMap_();
+  const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
   const results = [];
+  const rowsToAppend = [];
+
   for (let i = 0; i < list.length; i++) {
     const item = list[i] || {};
-    results.push(
-      recordClassroomScan_(
-        sessionToken,
-        item.manual ? item.studentId : item.payload,
-        item.sessionDate,
-        item.sessionType,
-        item.mark,
-        Boolean(item.manual)
-      )
+    const isManual = Boolean(item.manual);
+    const v = _validateClassroomScanItem_(
+      cfg,
+      rosterMap,
+      isManual ? item.studentId : item.payload,
+      item.sessionDate,
+      item.sessionType,
+      item.mark,
+      isManual
     );
+    if (!v.ok) {
+      results.push(v);
+      continue;
+    }
+    rowsToAppend.push([
+      ts,
+      v.isoDate,
+      v.normType,
+      v.student.rawStudentId,
+      v.student.fullName,
+      v.student.section,
+      v.normMark,
+      v.source,
+      sess.label,
+    ]);
+    results.push({
+      ok: true,
+      status: "ACCEPTED",
+      studentId: v.student.studentId,
+      rawStudentId: v.student.rawStudentId,
+      fullName: v.student.fullName,
+      section: v.student.section,
+      sessionDate: v.isoDate,
+      sessionType: v.normType,
+      mark: v.normMark,
+    });
   }
-  return { ok: true, status: "OK", processed: results.length, results: results };
+
+  // Write all accepted rows in ONE setValues() RPC under a single ScriptLock
+  if (rowsToAppend.length > 0) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
+      const startRow = logSheet.getLastRow() + 1;
+      logSheet.getRange(startRow, 1, rowsToAppend.length, 9).setValues(rowsToAppend);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return { ok: true, status: "OK", processed: results.length, written: rowsToAppend.length, results: results };
 }
 
 function lookupStudentPass_(studentId, section, passPin) {
