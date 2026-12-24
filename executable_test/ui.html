@@ -2924,7 +2924,7 @@
 
                         <th>Signed</th>
 
-                        <th>Approved</th>
+                        <th>Pending Stamp</th>
 
                         <th>Stamped</th>
 
@@ -3294,7 +3294,7 @@
 
 
 
-    <aside id="helpDrawer" class="drawer-panel" role="region" aria-label="Documentation and help drawer">
+    <aside id="helpDrawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label="Documentation and help drawer">
 
       <div class="drawer-header">
 
@@ -3318,7 +3318,7 @@
 
       </div>
 
-      <div class="drawer-tabs">
+      <div class="drawer-tabs" role="tablist" aria-label="Help sections">
 
         <button
 
@@ -3327,6 +3327,10 @@
           id="helpTabOverview"
 
           type="button"
+
+          role="tab"
+
+          aria-selected="true"
 
           onclick="switchHelpTab('Overview')"
 
@@ -3343,6 +3347,10 @@
           id="helpTabNaming"
 
           type="button"
+
+          role="tab"
+
+          aria-selected="false"
 
           onclick="switchHelpTab('Naming')"
 
@@ -4730,7 +4738,7 @@
 
     <!-- ── Drawers: Diagnostics & Logs ─────────────────────────────────── -->
 
-    <aside id="logsDrawer" class="drawer-panel" role="region" aria-label="Execution and diagnostic logs">
+    <aside id="logsDrawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label="Execution and diagnostic logs">
 
       <div class="drawer-header">
 
@@ -5656,6 +5664,8 @@
 
                 style="max-width: 280px"
 
+                aria-label="Search prefix, code, or department"
+
                 placeholder="Search prefix, code, or department..."
 
                 oninput="filterConfigPrefixes(this.value)"
@@ -5682,7 +5692,7 @@
 
               <div class="mapping-field">
 
-                <label class="mapping-label">Prefix (e.g. COSC, CRIM)</label>
+                <label class="mapping-label" for="cfgNewPrefix">Prefix (e.g. COSC, CRIM)</label>
 
                 <input
 
@@ -5700,7 +5710,7 @@
 
               <div class="mapping-field">
 
-                <label class="mapping-label">Dept Code (e.g. DIT, CCJ)</label>
+                <label class="mapping-label" for="cfgNewDeptCode">Dept Code (e.g. DIT, CCJ)</label>
 
                 <input
 
@@ -5718,7 +5728,7 @@
 
               <div class="mapping-field">
 
-                <label class="mapping-label">Icon / Emoji</label>
+                <label class="mapping-label" for="cfgNewIcon">Icon / Emoji</label>
 
                 <input
 
@@ -8568,7 +8578,7 @@
 
     <!-- Template Set Editor Modal -->
 
-    <div id="templateSetEditorModal" class="modal-backdrop-custom d-none" role="dialog" aria-modal="true" style="position: fixed; inset: 0; z-index: 10500; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px;">
+    <div id="templateSetEditorModal" class="modal-backdrop-custom d-none" role="dialog" aria-modal="true" aria-labelledby="templateSetEditorTitle" style="position: fixed; inset: 0; z-index: 10500; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px;">
 
       <div style="background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); width: 100%; max-width: 820px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 40px rgba(0,0,0,0.4); overflow: hidden;">
 
@@ -8576,7 +8586,7 @@
 
           <h3 id="templateSetEditorTitle" style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin: 0;">
 
-            ➕ Create New Template Set
+            Create New Template Set
 
           </h3>
 
@@ -9369,6 +9379,8 @@
               id="inputWorkspaceName"
 
               class="input-text"
+
+              aria-label="New Workspace Name"
 
               placeholder="New Workspace Name (e.g., 1st Sem AY 2026-2027)"
 

@@ -46,9 +46,9 @@ def test_accessibility_landmarks():
     assert '<nav aria-label="Quick Actions"' in ui
     assert '<nav aria-label="Workflow Steps"' in ui
 
-    # Drawers must be defined as accessible regions
-    assert '<aside id="helpDrawer" class="drawer-panel" role="region" aria-label=' in ui
-    assert '<aside id="logsDrawer" class="drawer-panel" role="region" aria-label=' in ui
+    # Drawers must be defined as accessible modal dialogs
+    assert '<aside id="helpDrawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label=' in ui
+    assert '<aside id="logsDrawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label=' in ui
 
 
 def test_dropzones_accessibility_and_keyboard():

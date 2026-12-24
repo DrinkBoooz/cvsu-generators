@@ -186,24 +186,28 @@ class PdfExporter:
         try:
             if self._converter_type == "powershell":
                 ps_cmd = (
-                    f"$word = New-Object -ComObject Word.Application; "
-                    f"$word.Visible = $false; $word.DisplayAlerts = 0; "
-                    f"try {{ "
-                    f"$doc = $word.Documents.Open('{clean_docx}', $false, $true); "
-                    f"$doc.SaveAs([ref]'{clean_pdf}', [ref]17); "
-                    f"$doc.Close([ref]$false); "
-                    f"}} finally {{ "
-                    f"$word.Quit(); "
-                    f"[System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null; "
-                    f"[System.GC]::Collect(); "
-                    f"[System.GC]::WaitForPendingFinalizers(); "
-                    f"}}"
+                    "$word = New-Object -ComObject Word.Application; "
+                    "$word.Visible = $false; $word.DisplayAlerts = 0; "
+                    "try { "
+                    "$doc = $word.Documents.Open($env:CVSU_SRC_PATH, $false, $true); "
+                    "$doc.SaveAs([ref]$env:CVSU_DST_PATH, [ref]17); "
+                    "$doc.Close([ref]$false); "
+                    "} finally { "
+                    "$word.Quit(); "
+                    "[System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null; "
+                    "[System.GC]::Collect(); "
+                    "[System.GC]::WaitForPendingFinalizers(); "
+                    "}"
                 )
+                ps_env = os.environ.copy()
+                ps_env["CVSU_SRC_PATH"] = clean_docx
+                ps_env["CVSU_DST_PATH"] = clean_pdf
                 subprocess.run(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
                     capture_output=True,
                     timeout=60,
                     check=True,
+                    env=ps_env,
                 )
             elif self._converter_type == "win32com":
                 win32_client, pythoncom = _get_com_modules()
@@ -287,24 +291,28 @@ class PdfExporter:
         try:
             if self._converter_type == "powershell":
                 ps_cmd = (
-                    f"$excel = New-Object -ComObject Excel.Application; "
-                    f"$excel.Visible = $false; $excel.DisplayAlerts = $false; "
-                    f"try {{ "
-                    f"$wb = $excel.Workbooks.Open('{clean_xlsx}'); "
-                    f"$wb.ExportAsFixedFormat(0, '{clean_pdf}'); "
-                    f"$wb.Close($false); "
-                    f"}} finally {{ "
-                    f"$excel.Quit(); "
-                    f"[System.Runtime.InteropServices.Marshal]::ReleaseComObject($excel) | Out-Null; "
-                    f"[System.GC]::Collect(); "
-                    f"[System.GC]::WaitForPendingFinalizers(); "
-                    f"}}"
+                    "$excel = New-Object -ComObject Excel.Application; "
+                    "$excel.Visible = $false; $excel.DisplayAlerts = $false; "
+                    "try { "
+                    "$wb = $excel.Workbooks.Open($env:CVSU_SRC_PATH); "
+                    "$wb.ExportAsFixedFormat(0, $env:CVSU_DST_PATH); "
+                    "$wb.Close($false); "
+                    "} finally { "
+                    "$excel.Quit(); "
+                    "[System.Runtime.InteropServices.Marshal]::ReleaseComObject($excel) | Out-Null; "
+                    "[System.GC]::Collect(); "
+                    "[System.GC]::WaitForPendingFinalizers(); "
+                    "}"
                 )
+                ps_env = os.environ.copy()
+                ps_env["CVSU_SRC_PATH"] = clean_xlsx
+                ps_env["CVSU_DST_PATH"] = clean_pdf
                 subprocess.run(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
                     capture_output=True,
                     timeout=60,
                     check=True,
+                    env=ps_env,
                 )
                 if os.path.isfile(clean_pdf):
                     return clean_pdf

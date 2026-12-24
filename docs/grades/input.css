@@ -1,5 +1,27 @@
 @import "tailwindcss" source(none);
 @plugin "daisyui";
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #edf1ed;
+  --color-base-300: #f4f6f3;
+  --color-base-content: #1f2822;
+  --color-primary: #047857;
+  --color-primary-content: #ffffff;
+}
+@plugin "daisyui/theme" {
+  name: "dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #202a23;
+  --color-base-200: #29352d;
+  --color-base-300: #171e19;
+  --color-base-content: #f0f3f0;
+  --color-primary: #10b981;
+  --color-primary-content: #142319;
+}
 @source "./index.html";
 @source "./js/admin.js";
 @source "./js/api.js";
@@ -11,7 +33,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 html[data-theme="light"] { color-scheme: light; }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Segoe UI Variable", "Segoe UI", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   caret-color: var(--event-accent, #10b981);
 }
 ::selection {
@@ -165,10 +187,23 @@ body[data-event="halloween"].effects-on #snowCanvas {
 [data-theme="light"] .btn-info.btn-soft:not(:hover) { color: #0369a1 !important; background-color: color-mix(in oklab, #0369a1 10%, var(--color-base-100)); border-color: rgba(3, 105, 161, 0.35) !important; }
 [data-theme="light"] .btn-error.btn-soft:not(:hover) { color: #b91c1c !important; background-color: color-mix(in oklab, #b91c1c 10%, var(--color-base-100)); border-color: rgba(185, 28, 28, 0.35) !important; }
 [data-theme="light"] .btn-warning.btn-soft:not(:hover) { color: #92400e !important; background-color: color-mix(in oklab, #92400e 10%, var(--color-base-100)); border-color: rgba(146, 64, 14, 0.35) !important; }
-[data-theme="dark"] .btn-primary.btn-soft:not(:hover) { color: #a7f3d0 !important; background-color: color-mix(in oklab, #10b981 14%, var(--color-base-100)); border-color: rgba(167, 243, 208, 0.32) !important; }
-[data-theme="dark"] .btn-info.btn-soft:not(:hover) { color: #7dd3fc !important; background-color: color-mix(in oklab, #38bdf8 14%, var(--color-base-100)); border-color: rgba(125, 211, 252, 0.32) !important; }
-[data-theme="dark"] .btn-error.btn-soft:not(:hover) { color: #fca5a5 !important; background-color: color-mix(in oklab, #f87171 14%, var(--color-base-100)); border-color: rgba(252, 165, 165, 0.32) !important; }
-[data-theme="dark"] .btn-warning.btn-soft:not(:hover) { color: #fde68a !important; background-color: color-mix(in oklab, #fbbf24 14%, var(--color-base-100)); border-color: rgba(253, 230, 138, 0.32) !important; }
+[data-theme="dark"] .btn-primary.btn-soft { color: #a7f3d0 !important; background-color: color-mix(in oklab, #10b981 14%, var(--color-base-100)); border-color: rgba(167, 243, 208, 0.32) !important; }
+[data-theme="dark"] .btn-primary.btn-soft:hover { color: #ecfdf5 !important; background-color: color-mix(in oklab, #10b981 26%, var(--color-base-100)) !important; }
+[data-theme="dark"] .btn-info.btn-soft { color: #7dd3fc !important; background-color: color-mix(in oklab, #38bdf8 14%, var(--color-base-100)); border-color: rgba(125, 211, 252, 0.32) !important; }
+[data-theme="dark"] .btn-info.btn-soft:hover { color: #e0f2fe !important; background-color: color-mix(in oklab, #38bdf8 26%, var(--color-base-100)) !important; }
+[data-theme="dark"] .btn-error.btn-soft { color: #fca5a5 !important; background-color: color-mix(in oklab, #f87171 14%, var(--color-base-100)); border-color: rgba(252, 165, 165, 0.32) !important; }
+[data-theme="dark"] .btn-error.btn-soft:hover { color: #fef2f2 !important; background-color: color-mix(in oklab, #f87171 26%, var(--color-base-100)) !important; }
+[data-theme="dark"] .btn-warning.btn-soft { color: #fde68a !important; background-color: color-mix(in oklab, #fbbf24 14%, var(--color-base-100)); border-color: rgba(253, 230, 138, 0.32) !important; }
+[data-theme="dark"] .btn-warning.btn-soft:hover { color: #fffbeb !important; background-color: color-mix(in oklab, #fbbf24 26%, var(--color-base-100)) !important; }
+
+/* Desktop WCAG 2.5.8 minimum target height (24px) for standalone link-styled buttons */
+button.link:not(.hidden),
+th button.link:not(.hidden) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-block: 4px;
+}
 
 .touch-check-label {
   min-height: 44px;

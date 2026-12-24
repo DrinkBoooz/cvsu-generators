@@ -126,10 +126,10 @@ def test_version_info_metadata_structure():
 
     assert metadata["CompanyName"] == "Cavite State University - CEIT"
     assert metadata["FileDescription"] == "CvSU Document Generator Desktop Application"
-    assert metadata["FileVersion"] == "1.1.0.0"
+    assert metadata["FileVersion"] == "1.2.0.0"
     assert metadata["InternalName"] == "CvSU Gen"
     assert metadata["LegalCopyright"] == "Copyright (c) 2026 Dan Joseph Ortega - Cavite State University"
     assert metadata["OriginalFilename"] == "CvSU Gen.exe"
     assert metadata["ProductName"] == "CvSU Document Generator"
-    assert metadata["ProductVersion"] == "1.1.0.0"
+    assert metadata["ProductVersion"] == "1.2.0.0"
 

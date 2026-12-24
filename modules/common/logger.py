@@ -16,12 +16,40 @@ Log destinations (production only):
 """
 
 import os
+import re
 import sys
 import atexit
 import logging
 import threading
 import traceback
 from logging.handlers import RotatingFileHandler
+
+_RE_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+_RE_STUDENT_ID = re.compile(r"\b20\d{2}-?\d{5,6}\b")
+_RE_TOKEN = re.compile(r"(?i)(sessionToken|token|bearer|passcode|pin)\s*[:=]\s*['\"]?[A-Za-z0-9_\-\.|]{6,}['\"]?")
+
+
+def _scrub_pii(text: str) -> str:
+    if not text:
+        return text
+    out = _RE_EMAIL.sub("[REDACTED_EMAIL]", text)
+    out = _RE_STUDENT_ID.sub("[REDACTED_ID]", out)
+    out = _RE_TOKEN.sub(r"\1=[REDACTED]", out)
+    return out
+
+
+class _PiiRedactionFilter(logging.Filter):
+    """Scrubs emails, student numbers, and session tokens before writing logs to disk."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+            scrubbed = _scrub_pii(msg)
+            if scrubbed != msg:
+                record.msg = scrubbed
+                record.args = ()
+        except Exception:
+            pass
+        return True
 
 # ---------------------------------------------------------------------------
 # Module-level guard so install_global_hooks() never installs handlers twice
@@ -51,6 +79,7 @@ def _make_rotating_handler(log_path: str,
         encoding="utf-8",
     )
     handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+    handler.addFilter(_PiiRedactionFilter())
     return handler
 
 
@@ -94,7 +123,7 @@ def _build_crash_record(exc_type, exc_value, exc_tb, *, thread_name: str = "") -
             tb_lines.rstrip(),
             f"{'='*72}",
         ]
-        return "\n".join(record_parts)
+        return _scrub_pii("\n".join(record_parts))
     except Exception as meta_err:
         # The crash record builder itself must never crash the hook.
         return f"UNHANDLED EXCEPTION (meta-error building record: {meta_err})\n{exc_type}: {exc_value}"

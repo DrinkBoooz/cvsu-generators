@@ -171,15 +171,17 @@ function showAppleConfirm({
     if (isDestructive) {
       btnConfirm.style.background = "var(--accent-rose)";
       btnConfirm.style.borderColor = "var(--accent-rose)";
-      btnConfirm.style.boxShadow = "0 4px 14px rgba(239, 68, 68, 0.35)";
+      btnConfirm.style.color = "var(--color-on-accent, #ffffff)";
+      btnConfirm.style.boxShadow = "none";
       if (iconWrapper) {
-        iconWrapper.style.background = "rgba(239, 68, 68, 0.12)";
+        iconWrapper.style.background = "rgba(161, 45, 53, 0.12)";
         iconWrapper.style.color = "var(--accent-rose)";
       }
     } else {
       btnConfirm.style.background = "var(--accent-emerald)";
       btnConfirm.style.borderColor = "var(--accent-emerald)";
-      btnConfirm.style.boxShadow = "0 4px 14px var(--accent-emerald-glow)";
+      btnConfirm.style.color = "var(--color-on-accent, #ffffff)";
+      btnConfirm.style.boxShadow = "none";
 
       if (iconWrapper) {
         iconWrapper.style.background = "var(--accent-emerald-glow)";

@@ -12,6 +12,12 @@ const VALID_MARKS = ["P", "A", "L", "E"];
 const VALID_SESSION_TYPES = ["LEC", "LAB"];
 const DEFAULT_PORTAL_BASE_URL = "https://drinkboooz.github.io/cvsu-generators";
 const SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
+const MAX_POST_BYTES = 131072; // 128 KB payload guard
+const PIN_LOCKOUT_MAX = 5;
+const PIN_LOCKOUT_SEC = 600; // 10 min lockout
+const PASS_LOOKUP_MAX = 8;
+const PASS_LOOKUP_GLOBAL_MAX = 60;
+const PASS_LOOKUP_WINDOW_SEC = 300; // 5 min window
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -34,7 +40,7 @@ function setupClassroomSheet() {
     props.setProperty("SECRET_SALT", generateRandomHex_(32));
   }
   if (!props.getProperty("USHER_PIN")) {
-    props.setProperty("USHER_PIN", "123456");
+    props.setProperty("USHER_PIN", generateRandomHex_(8).toUpperCase());
   }
 
   // Config tab
@@ -166,6 +172,9 @@ function doPost(e) {
   let body;
   try {
     const raw = e && e.postData && e.postData.contents ? e.postData.contents : "";
+    if (raw.length > MAX_POST_BYTES) {
+      return jsonOut({ ok: false, status: "PAYLOAD_TOO_LARGE", message: "Request payload exceeds maximum size." });
+    }
     body = JSON.parse(raw);
   } catch (err) {
     return jsonOut({ ok: false, status: "BAD_REQUEST", message: "Invalid JSON payload." });
@@ -218,11 +227,12 @@ function doPost(e) {
       return jsonOut(recordClassroomBatch_(body.sessionToken, body.scans));
     }
     if (action === "lookupPass") {
-      return jsonOut(lookupStudentPass_(body.studentId, body.section, body.passPin));
+      return jsonOut(lookupStudentPass_(body.studentId, body.section, body.passPin, body.lastName));
     }
     return jsonOut({ ok: false, status: "ERROR", message: "Unknown API action." });
   } catch (err) {
-    return jsonOut({ ok: false, status: "ERROR", message: String(err && err.message ? err.message : err) });
+    console.error("doPost error [" + requestId + "]:", err && err.stack ? err.stack : err);
+    return jsonOut({ ok: false, status: "ERROR", message: "An internal error occurred. Reference: " + requestId });
   }
 }
 
@@ -287,7 +297,12 @@ function normalizeIsoDate_(d) {
   return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
 }
 
-function hmacHex16_(msg, secret) {
+function safeCell_(val) {
+  const s = String(val == null ? "" : val);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+function hmacHex64_(msg, secret) {
   const bytes = Utilities.computeHmacSha256Signature(msg, secret);
   return bytes
     .map(function (b) {
@@ -295,8 +310,31 @@ function hmacHex16_(msg, secret) {
       return ("0" + v.toString(16)).slice(-2);
     })
     .join("")
-    .substring(0, 16)
     .toUpperCase();
+}
+
+function hmacHex16_(msg, secret) {
+  return hmacHex64_(msg, secret).substring(0, 16);
+}
+
+function extractSurname_(fullName) {
+  const raw = String(fullName || "").trim();
+  if (!raw) return "";
+  if (raw.indexOf(",") >= 0) {
+    return raw.split(",")[0].trim().toUpperCase().replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ");
+  }
+  const parts = raw.split(/\s+/);
+  return (parts[parts.length - 1] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function checkCacheRateLimit_(key, maxAttempts, windowSec) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const current = Number(cache.get(key) || "0");
+    if (current >= maxAttempts) return true;
+    cache.put(key, String(current + 1), windowSec);
+  } catch (e) {}
+  return false;
 }
 
 function constantTimeEquals_(a, b) {
@@ -329,13 +367,25 @@ function verifyInstructorPin_(pin, label) {
   if (!cfg.USHER_PIN) {
     return { ok: false, status: "UNAUTHORIZED", message: "Instructor PIN not configured." };
   }
+  const lockKey = "ATT_PIN_FAILS";
+  try {
+    const cache = CacheService.getScriptCache();
+    const fails = Number(cache.get(lockKey) || "0");
+    if (fails >= PIN_LOCKOUT_MAX) {
+      return { ok: false, status: "LOCKED", message: "Too many failed PIN attempts. Please wait 10 minutes." };
+    }
+  } catch (e) {}
+
   if (!constantTimeEquals_(String(pin || "").trim(), cfg.USHER_PIN)) {
+    checkCacheRateLimit_(lockKey, PIN_LOCKOUT_MAX + 1, PIN_LOCKOUT_SEC);
     return { ok: false, status: "UNAUTHORIZED", message: "Invalid Instructor PIN." };
   }
-  const cleanLabel = String(label || "Instructor").trim().substring(0, 40) || "Instructor";
+  try { CacheService.getScriptCache().remove(lockKey); } catch (e) {}
+
+  const cleanLabel = String(label || "Instructor").trim().replace(/\|/g, " ").substring(0, 40) || "Instructor";
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
   const payload = cleanLabel + "|" + exp;
-  const sig = hmacHex16_("sess|" + payload, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  const sig = hmacHex64_("sess|" + payload, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
   return {
     ok: true,
     status: "OK",
@@ -355,7 +405,7 @@ function verifySessionToken_(token, cfg) {
   const exp = Number(parts[1]);
   const sig = parts[2];
   if (!exp || exp < Math.floor(Date.now() / 1000)) return { ok: false };
-  const expected = hmacHex16_("sess|" + label + "|" + exp, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  const expected = hmacHex64_("sess|" + label + "|" + exp, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
   if (!constantTimeEquals_(sig, expected)) return { ok: false };
   return { ok: true, label: label };
 }
@@ -502,12 +552,12 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
       ts,
       v.isoDate,
       v.normType,
-      v.student.rawStudentId,
-      v.student.fullName,
-      v.student.section,
-      v.normMark,
-      v.source,
-      sess.label,
+      safeCell_(v.student.rawStudentId),
+      safeCell_(v.student.fullName),
+      safeCell_(v.student.section),
+      safeCell_(v.normMark),
+      safeCell_(v.source),
+      safeCell_(sess.label),
     ]);
   } finally {
     lock.releaseLock();
@@ -562,13 +612,13 @@ function recordClassroomBatch_(sessionToken, scans) {
     rowsToAppend.push([
       ts,
       v.isoDate,
-      v.normType,
-      v.student.rawStudentId,
-      v.student.fullName,
-      v.student.section,
-      v.normMark,
-      v.source,
-      sess.label,
+      safeCell_(v.normType),
+      safeCell_(v.student.rawStudentId),
+      safeCell_(v.student.fullName),
+      safeCell_(v.student.section),
+      safeCell_(v.normMark),
+      safeCell_(v.source),
+      safeCell_(sess.label),
     ]);
     results.push({
       ok: true,
@@ -599,27 +649,40 @@ function recordClassroomBatch_(sessionToken, scans) {
   return { ok: true, status: "OK", processed: results.length, written: rowsToAppend.length, results: results };
 }
 
-function lookupStudentPass_(studentId, section, passPin) {
+function lookupStudentPass_(studentId, section, passPin, lastName) {
   const cfg = getConfig_();
   const nid = normalizeId_(studentId);
-  if (!nid) {
-    return { ok: false, status: "BAD_REQUEST", message: "Student ID is required." };
+  const normSecIn = normalizeId_(section);
+  const normLastIn = String(lastName || "").trim().toUpperCase().replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ");
+  if (!nid || !normSecIn) {
+    return { ok: false, status: "BAD_REQUEST", message: "Student ID and Section are required." };
+  }
+  if (
+    checkCacheRateLimit_("PASS_LOOKUP_GLOBAL", PASS_LOOKUP_GLOBAL_MAX, PASS_LOOKUP_WINDOW_SEC) ||
+    checkCacheRateLimit_("PASS_LOOKUP_" + nid, PASS_LOOKUP_MAX, PASS_LOOKUP_WINDOW_SEC)
+  ) {
+    return { ok: false, status: "RATE_LIMITED", message: "Too many lookup attempts. Please wait 5 minutes." };
   }
   const rosterMap = loadRosterMap_();
   const student = rosterMap[nid];
+  const genericErr = { ok: false, status: "UNAUTHORIZED", message: "Verification details do not match class roster." };
   if (!student) {
-    return { ok: false, status: "NOT_FOUND", message: "Student ID not found in class roster." };
+    return genericErr;
+  }
+  // Section is strictly mandatory and must match stored section
+  const normSecStored = normalizeId_(student.section);
+  if (!normSecStored || !constantTimeEquals_(normSecIn, normSecStored)) {
+    return genericErr;
+  }
+  // Require BOTH: Last Name verification AND Personal Pass PIN when a Pass PIN Hash is configured
+  const expectedSurname = extractSurname_(student.fullName);
+  if (!normLastIn || !expectedSurname || !constantTimeEquals_(normLastIn, expectedSurname)) {
+    return genericErr;
   }
   if (student.pinHash) {
     const expectedHash = hmacHex16_("pin|" + nid + "|" + String(passPin || "").trim(), cfg.SECRET_SALT);
     if (!constantTimeEquals_(student.pinHash.toUpperCase(), expectedHash)) {
-      return { ok: false, status: "UNAUTHORIZED", message: "Invalid Pass PIN." };
-    }
-  } else if (section && student.section) {
-    const normSecIn = normalizeId_(section);
-    const normSecStored = normalizeId_(student.section);
-    if (normSecIn && normSecStored && normSecIn !== normSecStored) {
-      return { ok: false, status: "UNAUTHORIZED", message: "Section does not match class roster." };
+      return genericErr;
     }
   }
   const token = generateStudentToken_(cfg.CLASS_ID, nid, cfg.SECRET_SALT);

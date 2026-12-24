@@ -30,7 +30,7 @@
           <span id="connStatusSr" class="sr-only" role="status" aria-live="polite">Connecting</span>
           <span id="connStatusLabel" class="hidden font-mono text-xs opacity-75 whitespace-nowrap shrink-0">Connecting...</span>
           <span class="font-bold uppercase tracking-widest text-success whitespace-nowrap shrink-0">Grade Portal</span>
-          <span class="opacity-50 shrink-0">|</span>
+          <span class="opacity-50 shrink-0" aria-hidden="true">|</span>
           <span id="eventBadge" class="truncate font-mono font-semibold tabular-nums">AY 2026-2027</span>
         </div>
         <div class="flex flex-nowrap items-center gap-1.5 shrink-0">
@@ -223,6 +223,7 @@
             <button type="button" class="link link-hover" data-open-auth="signup">First-Time Sign Up</button>
             <button type="button" class="link link-hover" data-open-auth="reset">Forgot PIN?</button>
           </div>
+          <p class="text-xs opacity-75">Using a shared campus PC? Always click Sign Out when finished.</p>
         </div>
       </div>
 
@@ -402,7 +403,7 @@
                   </div>
                 </div>
                 <div class="border border-base-300 rounded-box bg-white p-2">
-                  <canvas id="sigCanvas" width="460" height="160" class="w-full aspect-[23/8] touch-none cursor-crosshair" aria-label="Signature drawing pad"></canvas>
+                  <canvas id="sigCanvas" width="460" height="160" role="img" class="w-full aspect-[23/8] touch-none cursor-crosshair" aria-label="Signature drawing pad"></canvas>
                 </div>
                 <p id="sigUploadHint" class="text-xs opacity-80">On a keyboard or screen reader, use Upload Image (PNG or JPEG, max 2 MB).</p>
                 <div class="flex flex-wrap items-center gap-2">

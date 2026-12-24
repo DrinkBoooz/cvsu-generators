@@ -439,6 +439,14 @@ button.pill-btn.active-type {
   border: 1px solid var(--border);
 }
 
+#qrReader:empty {
+  display: none;
+}
+
+.text-center {
+  text-align: center;
+}
+
 .pass-canvas {
   width: 100%;
   max-width: 320px;
@@ -450,10 +458,12 @@ button.pill-btn.active-type {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-    animation: none !important;
+  button,
+  input,
+  a,
+  .pill-btn,
+  .card {
+    transition: none;
+    animation: none;
   }
 }

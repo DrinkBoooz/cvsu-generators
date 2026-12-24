@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1E633F" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
     <title>CvSU Student QR Pass Portal</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -37,7 +42,11 @@
           </div>
           <div>
             <label for="sectionInput">Section</label>
-            <input id="sectionInput" type="text" placeholder="e.g. BSCS 1-4" autocomplete="organization" />
+            <input id="sectionInput" type="text" placeholder="e.g. BSCS 1-4" autocomplete="organization" required />
+          </div>
+          <div>
+            <label for="lastNameInput">Last Name</label>
+            <input id="lastNameInput" type="text" placeholder="e.g. Dela Cruz" autocomplete="family-name" required />
           </div>
           <div>
             <label for="passPinInput">Personal Pass PIN (optional)</label>
@@ -54,14 +63,15 @@
         </form>
       </section>
 
-      <section id="passResultCard" class="card d-none" style="text-align: center" aria-labelledby="passStudentName">
+      <section id="passResultCard" class="card d-none text-center" aria-labelledby="passStudentName">
         <h2 id="passStudentName">Student Name</h2>
         <p id="passStudentMeta" class="tabular-nums">Student ID · Section</p>
-        <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460" aria-label="Student attendance QR pass"></canvas>
+        <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460" role="img" aria-label="Student attendance QR pass"></canvas>
         <div class="row">
           <button id="downloadPassBtn" class="primary" type="button">Download QR pass (PNG)</button>
           <button id="switchStudentBtn" type="button">Switch student</button>
         </div>
+        <p class="field-hint">Using a shared campus PC? Click Switch student after downloading your pass.</p>
         <div id="downloadFeedback" class="status-box status-ok d-none" role="status" aria-live="polite"></div>
       </section>
     </main>

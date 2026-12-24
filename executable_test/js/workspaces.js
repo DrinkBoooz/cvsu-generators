@@ -174,17 +174,30 @@ async function loadWorkspaceById(workspaceId) {
 }
 
 function openWorkspaceModal() {
+  const trigger = document.getElementById("btnWorkspaceManager") || document.activeElement;
   const modal = document.getElementById("modalWorkspaceBackdrop");
   if (modal) {
     modal.classList.remove("d-none");
     renderWorkspaceActiveBanner();
     loadWorkspaceListUI();
+    if (typeof FocusTrapManager !== "undefined") {
+      FocusTrapManager.trap(
+        modal,
+        document.getElementById("inputWorkspaceName") || modal.querySelector("button"),
+        trigger
+      );
+    }
   }
 }
 
 function closeWorkspaceModal() {
   const modal = document.getElementById("modalWorkspaceBackdrop");
-  if (modal) modal.classList.add("d-none");
+  if (modal) {
+    modal.classList.add("d-none");
+    if (typeof FocusTrapManager !== "undefined") {
+      FocusTrapManager.release(modal);
+    }
+  }
 }
 
 async function promptSaveCurrentWorkspace() {

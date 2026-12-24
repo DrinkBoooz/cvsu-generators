@@ -82,6 +82,8 @@
 
   visibility: visible;
 
+  transition: transform 0.22s ease, visibility 0s linear 0s;
+
 }
 
 /* ── On-Demand Section Inspector Drawer (#classInspectorDrawer) ──────────── */

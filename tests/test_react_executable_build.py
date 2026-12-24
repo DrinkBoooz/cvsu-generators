@@ -123,9 +123,8 @@ def test_executable_test_packaging_artifacts():
     assert "('css', 'css')" in spec_content
     assert "('js', 'js')" in spec_content
 
-    # Check build.bat includes css and js
+    # Check build.bat delegates to CvSU Gen.spec (which bundles css and js)
     build_path = os.path.join(TEST_EXEC_DIR, "build.bat")
     with open(build_path, "r", encoding="utf-8") as f:
         build_content = f.read()
-    assert '--add-data "css;css/"' in build_content
-    assert '--add-data "js;js/"' in build_content
+    assert '"CvSU Gen.spec"' in build_content or '--add-data "css;css/"' in build_content

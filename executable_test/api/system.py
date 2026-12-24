@@ -2,6 +2,13 @@ import os
 import webview
 from modules.common.excel_utils import strip_long_path_prefix
 
+_SAFE_OPEN_EXTENSIONS = frozenset({".docx", ".xlsx", ".xls", ".pdf", ".csv", ".txt", ".json", ".log"})
+
+
+def _is_unc_path(path: str) -> bool:
+    return path.startswith("\\\\") or path.startswith("//")
+
+
 class SystemMixin:
     """Mixin handling native filesystem browsing, shell execution, and logging."""
 
@@ -20,7 +27,9 @@ class SystemMixin:
             # get_long_path() is used internally for filesystem ops but ShellExecuteW
             # does not accept the \\?\ prefix.
             norm_target = strip_long_path_prefix(os.path.normpath(target))
-            if os.path.exists(norm_target):
+            if _is_unc_path(norm_target):
+                return {"status": "error", "message": "Network UNC paths are not permitted"}
+            if os.path.isdir(norm_target):
                 try:
                     os.startfile(norm_target)
                     return {"status": "success"}
@@ -32,7 +41,12 @@ class SystemMixin:
         if file_path:
             # Part G: strip \\?\ before passing to ShellExecuteW
             norm_path = strip_long_path_prefix(os.path.normpath(file_path))
-            if os.path.exists(norm_path):
+            if _is_unc_path(norm_path):
+                return {"status": "error", "message": "Network UNC paths are not permitted"}
+            ext = os.path.splitext(norm_path)[1].lower()
+            if ext not in _SAFE_OPEN_EXTENSIONS:
+                return {"status": "error", "message": f"Opening '{ext or 'unknown'}' files is not permitted"}
+            if os.path.isfile(norm_path):
                 try:
                     os.startfile(norm_path)
                     return {"status": "success"}

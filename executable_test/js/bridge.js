@@ -220,6 +220,35 @@ window.onRostersLoaded = async function (res) {
               dismissAppleConfirm();
               return;
             }
+            const workspaceModal = document.getElementById("modalWorkspaceBackdrop");
+            if (workspaceModal && !workspaceModal.classList.contains("d-none")) {
+              if (typeof closeWorkspaceModal === "function") closeWorkspaceModal();
+              return;
+            }
+            const preflightModal = document.getElementById("modalPreflightPreviewBackdrop");
+            if (preflightModal && !preflightModal.classList.contains("d-none")) {
+              if (typeof closePreflightPreviewModal === "function") closePreflightPreviewModal();
+              else preflightModal.classList.add("d-none");
+              return;
+            }
+            const slotMapperModal = document.getElementById("modalSlotMapperBackdrop");
+            if (slotMapperModal && !slotMapperModal.classList.contains("d-none")) {
+              if (typeof closeSlotMapperModal === "function") closeSlotMapperModal();
+              else slotMapperModal.classList.add("d-none");
+              return;
+            }
+            const templateSetModal = document.getElementById("templateSetEditorModal");
+            if (templateSetModal && !templateSetModal.classList.contains("d-none")) {
+              if (typeof closeTemplateSetEditor === "function") closeTemplateSetEditor();
+              else templateSetModal.classList.add("d-none");
+              return;
+            }
+            const rosterDiffModal = document.getElementById("modalRosterDiffBackdrop");
+            if (rosterDiffModal && !rosterDiffModal.classList.contains("d-none")) {
+              if (typeof closeRosterDiffModal === "function") closeRosterDiffModal();
+              else rosterDiffModal.classList.add("d-none");
+              return;
+            }
             const settingsModal = document.getElementById("modalParserSettingsBackdrop");
             if (settingsModal && !settingsModal.classList.contains("d-none")) {
               closeSettingsModal();

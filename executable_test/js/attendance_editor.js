@@ -85,9 +85,17 @@
   }
 
   async function openAttendanceEditorModal() {
+    const trigger = document.getElementById("btnAttendanceLedger") || document.activeElement;
     const backdrop = document.getElementById("modalAttendanceEditorBackdrop");
     if (!backdrop) return;
     backdrop.classList.remove("d-none");
+    if (typeof FocusTrapManager !== "undefined") {
+      FocusTrapManager.trap(
+        backdrop,
+        document.getElementById("attSectionSelect") || backdrop.querySelector("button"),
+        trigger
+      );
+    }
 
     const dateInput = document.getElementById("attSessionDateInput");
     if (dateInput && !dateInput.value) {
@@ -103,7 +111,12 @@
     const pinInput = document.getElementById("attCssoPinInput");
     if (pinInput) pinInput.value = "";
     const backdrop = document.getElementById("modalAttendanceEditorBackdrop");
-    if (backdrop) backdrop.classList.add("d-none");
+    if (backdrop) {
+      backdrop.classList.add("d-none");
+      if (typeof FocusTrapManager !== "undefined") {
+        FocusTrapManager.release(backdrop);
+      }
+    }
   }
 
   async function refreshAttendanceSections() {

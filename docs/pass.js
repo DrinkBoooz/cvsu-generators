@@ -22,13 +22,14 @@
     ctx.fillStyle = "#F59E0B";
     ctx.fillRect(0, 68, W, 4);
 
+    const maxTextW = W - 28;
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(passData.classTitle || "CvSU Class Attendance", W / 2, 30);
+    ctx.fillText(passData.classTitle || "CvSU Class Attendance", W / 2, 30, maxTextW);
     ctx.font = "12px sans-serif";
     ctx.fillStyle = "#E7F0EA";
-    ctx.fillText("Student Attendance QR Pass", W / 2, 52);
+    ctx.fillText("Student Attendance QR Pass", W / 2, 52, maxTextW);
 
     // Draw QR matrix via locally bundled qrcode-generator (zero external network calls)
     const qr = window.qrcode(0, "M");
@@ -50,15 +51,16 @@
       }
     }
 
+    const maxTextW2 = W - 28;
     ctx.fillStyle = "#1F2822";
     ctx.font = "bold 16px sans-serif";
-    ctx.fillText(passData.fullName || "", W / 2, 372);
+    ctx.fillText(passData.fullName || "", W / 2, 372, maxTextW2);
     ctx.font = "14px sans-serif";
     ctx.fillStyle = "#58635B";
-    ctx.fillText(`${passData.studentId || ""} · ${passData.section || ""}`, W / 2, 398);
+    ctx.fillText(`${passData.studentId || ""} · ${passData.section || ""}`, W / 2, 398, maxTextW2);
     ctx.font = "11px sans-serif";
     ctx.fillStyle = "#58635B";
-    ctx.fillText("Present this QR pass and school ID to your instructor", W / 2, 432);
+    ctx.fillText("Present this QR pass and school ID to your instructor", W / 2, 432, maxTextW2);
   }
 
   function showPass(passData) {
@@ -66,6 +68,13 @@
     el("passClassTitle").textContent = passData.classTitle || "CvSU Student QR Pass";
     el("passStudentName").textContent = passData.fullName || "";
     el("passStudentMeta").textContent = `${passData.studentId || ""} · ${passData.section || ""}`;
+    const canvas = el("passCardCanvas");
+    if (canvas) {
+      canvas.setAttribute(
+        "aria-label",
+        `Student attendance QR pass for ${passData.fullName || "Student"}, ID ${passData.studentId || ""}, Section ${passData.section || ""}`
+      );
+    }
     renderCompositePassCard(passData);
     el("lookupCard").classList.add("d-none");
     el("passResultCard").classList.remove("d-none");
@@ -76,15 +85,32 @@
   async function lookupPass(evt) {
     if (evt && typeof evt.preventDefault === "function") evt.preventDefault();
     if (!apiInfo.valid) return;
-    const studentId = el("studentIdInput").value.trim();
-    const section = el("sectionInput").value.trim();
-    const passPin = el("passPinInput").value.trim();
+    const idInput = el("studentIdInput");
+    const secInput = el("sectionInput");
+    const lastInput = el("lastNameInput");
+    const pinInput = el("passPinInput");
+    const studentId = idInput.value.trim();
+    const section = secInput.value.trim();
+    const lastName = lastInput ? lastInput.value.trim() : "";
+    const passPin = pinInput.value.trim();
     const errBox = el("passErrorBox");
     errBox.classList.add("d-none");
+    [idInput, secInput, lastInput, pinInput].forEach((inp) => {
+      if (inp) {
+        inp.removeAttribute("aria-invalid");
+        inp.removeAttribute("aria-describedby");
+      }
+    });
 
-    if (!studentId) {
-      errBox.textContent = "Please enter your Student ID.";
+    if (!studentId || !section || (lastInput && !lastName)) {
+      errBox.textContent = "Please enter your Student ID, Section, and Last Name.";
       errBox.classList.remove("d-none");
+      [idInput, secInput, lastInput].forEach((inp) => {
+        if (inp && !inp.value.trim()) {
+          inp.setAttribute("aria-invalid", "true");
+          inp.setAttribute("aria-describedby", "passErrorBox");
+        }
+      });
       return;
     }
 
@@ -96,14 +122,17 @@
         action: "lookupPass",
         studentId,
         section,
+        lastName,
         passPin,
       });
       if (res && res.ok && res.token) {
         try { localStorage.setItem(SAVED_PASS_KEY, JSON.stringify(res)); } catch (e) {}
         showPass(res);
       } else {
-        errBox.textContent = (res && res.message) || "Pass lookup failed. Check your Student ID and section.";
+        errBox.textContent = (res && res.message) || "Pass lookup failed. Check your Student ID, Section, and Last Name.";
         errBox.classList.remove("d-none");
+        idInput.setAttribute("aria-invalid", "true");
+        idInput.setAttribute("aria-describedby", "passErrorBox");
       }
     } catch (err) {
       errBox.textContent = `Could not connect: ${err && err.message ? err.message : err}`;

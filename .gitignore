@@ -54,3 +54,12 @@ gemini-bridge/
 
 # Grade Portal local clasp credentials (instructor-specific)
 apps_script/grades/.clasp.json
+
+# Local student documents, schedules, test outputs, and build virtualenvs (RA 10173 hygiene)
+dan section/
+schedules/
+executable_test/venv/
+test_output_gen5/
+verify_output/
+investigation_output/
+test_parity_verify/

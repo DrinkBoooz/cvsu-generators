@@ -14,7 +14,7 @@ module.exports = defineConfig({
     serviceWorkers: 'block'
   },
   webServer: {
-    command: 'node tests/grades/e2e/static-server.js',
+    command: 'node e2e/static-server.js',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 15000

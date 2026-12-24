@@ -479,7 +479,7 @@ def _run_persistence_diagnostics_probe(window, api):
         window.destroy()
 
 if __name__ == '__main__':
-    if os.environ.get('CVSU_REMOTE_DEBUG_PORT'):
+    if not getattr(sys, 'frozen', False) and os.environ.get('CVSU_REMOTE_DEBUG_PORT'):
         try:
             webview.settings['REMOTE_DEBUGGING_PORT'] = int(os.environ['CVSU_REMOTE_DEBUG_PORT'])
         except Exception:
