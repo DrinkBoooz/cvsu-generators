@@ -76,12 +76,19 @@
     return `${d.getFullYear()}-${mm}-${dd}`;
   }
 
+  function storageScopeKey(apiUrl) {
+    const m = String(apiUrl || "").match(/\/macros\/s\/([A-Za-z0-9_-]+)\/exec/);
+    return m ? m[1] : "default";
+  }
+
   async function postJson(apiUrl, payload, timeoutMs) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 20000) : null;
     try {
       const resp = await fetch(apiUrl, {
         method: "POST",
+        credentials: "omit",
+        redirect: "follow",
         headers: { "Content-Type": "text/plain; charset=utf-8" },
         body: JSON.stringify(payload),
         signal: ctrl ? ctrl.signal : undefined,
@@ -102,6 +109,7 @@
   window.CvsuAttCommon = {
     initTheme,
     resolveApiUrl,
+    storageScopeKey,
     normalizeId,
     todayIso,
     postJson,

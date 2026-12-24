@@ -64,6 +64,13 @@
       </section>
 
       <section id="scannerCard" class="card d-none" aria-label="Attendance scanner">
+        <div>
+          <label for="activeSectionSelect">Active section</label>
+          <select id="activeSectionSelect">
+            <option value="">All sections</option>
+          </select>
+        </div>
+
         <div class="row">
           <div>
             <label for="sessionDateInput">Session date</label>
@@ -104,6 +111,7 @@
         <div id="confirmCard" class="confirm-panel d-none" role="status" aria-live="polite">
           <strong id="confirmName">Student Name</strong>
           <p id="confirmMeta">Student ID · Section · Mark</p>
+          <p id="confirmWarn" class="status-box status-err d-none" role="alert"></p>
           <div class="row">
             <button id="confirmOkBtn" class="primary" type="button">Confirm and record</button>
             <button id="confirmCancelBtn" class="danger" type="button">Cancel</button>

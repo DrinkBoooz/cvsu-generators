@@ -1065,7 +1065,26 @@
 
     // Custom multi-tenant ?id= verification banner + short Portal Code confirmation modal
     if (Api.invalidTenantId) {
-      Api.showGlobalAlert('The ?id= deployment parameter in this link is invalid. Connected to the default portal instead.', 'warning');
+      Api.showGlobalAlert('The ?id= deployment parameter in this link is invalid or truncated. Ask your instructor for a fresh portal link, or open the default portal explicitly.', 'error');
+      var loginCardInvalid = document.getElementById('inlineLoginSn');
+      if (loginCardInvalid) {
+        var formEl = loginCardInvalid.closest('form');
+        if (formEl) {
+          formEl.querySelectorAll('input, button, select').forEach(function (el) { el.disabled = true; });
+        }
+      }
+      var signInBtn = document.getElementById('openSignInHdrBtn');
+      if (signInBtn) signInBtn.disabled = true;
+      var signUpBtn = document.getElementById('openLoginBtn');
+      if (signUpBtn) signUpBtn.disabled = true;
+      var connSr = document.getElementById('connStatusSr');
+      if (connSr) connSr.textContent = 'Invalid portal link';
+      var tenantNotice = document.getElementById('customTenantNotice');
+      if (tenantNotice) {
+        tenantNotice.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2"><span>Invalid portal link. Refusing to connect automatically.</span><a href="./" class="link link-hover font-semibold">Open Default Portal</a></div>';
+        tenantNotice.classList.remove('hidden');
+      }
+      return;
     } else if (Api.isCustomTenant) {
       var shortCode = Api.computePortalShortCode(Api.deploymentId);
       var trustKey = 'cvsu_trusted_tenant_' + Api.deploymentId;

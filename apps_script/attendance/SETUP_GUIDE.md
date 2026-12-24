@@ -15,9 +15,10 @@ This guide lets **any CvSU instructor** create their own isolated Google Sheet a
 2. **Initialize Tabs & Secrets:**
    - Reload the Google Sheet, then click **CvSU Attendance → Setup / Initialize Tabs & Secrets**.
    - Open the **`Config`** tab and set:
-     - `CLASS_TITLE`: e.g. `DCIT 21 - BSCS 1-4`
-     - `CLASS_ID`: e.g. `BSCS14-2026`
-     - `CLASS_MODE`: `LECTURE_ONLY` or `LECTURE_LAB`
+     - `CLASS_TITLE`: e.g. `AY 2026-2027 - All Sections`
+     - `CLASS_ID`: e.g. `CVSU-ALL-2026`
+     - `CLASS_MODE`: default fallback (`LECTURE_ONLY`, `LECTURE_LAB`, or `LAB_ONLY`)
+   - (Option A — Multi-Section) Open the **`Sections`** tab to assign each section its own mode (`LECTURE_ONLY`, `LECTURE_LAB`, or `LAB_ONLY`) via dropdown. Single-section sheets continue to work even if `Sections` is left empty.
    - Click **CvSU Attendance → Set / Rotate Instructor PIN (Private)** to choose your private 6+ digit `USHER_PIN`.
 3. **Import Your Class Roster:**
    - In CvSU Gen Desktop (**Attendance → Instructor Setup & Links**), click **Export Roster CSV for Google Sheet**.

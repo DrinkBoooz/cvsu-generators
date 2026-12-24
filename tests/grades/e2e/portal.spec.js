@@ -149,9 +149,12 @@ test.describe('CvSU Grade Consultation Portal E2E Smoke Suite', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SYNTHETIC_PUBLIC) });
     });
 
-    // Invalid ?id= falls back with warning alert
+    // Invalid ?id= fails closed with error alert and disables sign-in form
     await page.goto('/?id=INVALID_BAD_ID');
     await expect(page.locator('#globalAlert')).toBeVisible();
+    await expect(page.locator('#inlineLoginSn')).toBeDisabled();
+    await expect(page.locator('#submitInlineLoginBtn')).toBeDisabled();
+    await expect(page.locator('#customTenantNotice')).toContainText('Invalid portal link');
 
     // Valid custom ?id= shows Portal Code modal; Escape safely exits to default portal
     customApiCalls = 0;

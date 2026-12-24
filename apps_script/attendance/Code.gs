@@ -10,6 +10,7 @@
 
 const VALID_MARKS = ["P", "A", "L", "E"];
 const VALID_SESSION_TYPES = ["LEC", "LAB"];
+const VALID_CLASS_MODES = ["LECTURE_ONLY", "LECTURE_LAB", "LAB_ONLY"];
 const DEFAULT_PORTAL_BASE_URL = "https://drinkboooz.github.io/cvsu-generators";
 const SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
 const MAX_POST_BYTES = 131072; // 128 KB payload guard
@@ -67,7 +68,7 @@ function applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet) {
         const k = String(keys[i][0] || "").trim().toUpperCase();
         if (k === "CLASS_MODE") {
           cfgSheet.getRange(i + 2, 2).setDataValidation(
-            SpreadsheetApp.newDataValidation().requireValueInList(["LECTURE_LAB", "LECTURE_ONLY"], true).setAllowInvalid(false).build()
+            SpreadsheetApp.newDataValidation().requireValueInList(VALID_CLASS_MODES, true).setAllowInvalid(false).build()
           );
         } else if (k === "TOKEN_MODE") {
           cfgSheet.getRange(i + 2, 2).setDataValidation(
@@ -194,13 +195,27 @@ function setupClassroomSheet() {
   }
   if (cfgSheet.getLastRow() === 0) {
     cfgSheet.appendRow(["Key", "Value"]);
-    cfgSheet.appendRow(["CLASS_TITLE", "DCIT 21 - BSCS 1-4"]);
-    cfgSheet.appendRow(["CLASS_ID", "BSCS14-2026"]);
-    cfgSheet.appendRow(["CLASS_MODE", "LECTURE_LAB"]); // LECTURE_ONLY or LECTURE_LAB
+    cfgSheet.appendRow(["CLASS_TITLE", "AY 2026-2027 - All Sections"]);
+    cfgSheet.appendRow(["CLASS_ID", "CVSU-ALL-2026"]);
+    cfgSheet.appendRow(["CLASS_MODE", "LECTURE_LAB"]); // LECTURE_ONLY, LECTURE_LAB, or LAB_ONLY (fallback default)
     cfgSheet.appendRow(["TOKEN_MODE", "HYBRID"]); // HYBRID or TOTP_ONLY
     cfgSheet.appendRow(["TOTP_PERIOD_SEC", String(DEFAULT_TOTP_PERIOD_SEC)]);
     cfgSheet.appendRow(["MAX_OFFLINE_SYNC_DAYS", String(DEFAULT_MAX_OFFLINE_SYNC_DAYS)]);
     cfgSheet.appendRow(["PORTAL_BASE_URL", DEFAULT_PORTAL_BASE_URL]);
+  }
+
+  // Optional Sections tab (Option A: per-section 3-mode override)
+  let secSheet = ss.getSheetByName("Sections");
+  if (!secSheet) {
+    secSheet = ss.insertSheet("Sections");
+  }
+  if (secSheet.getLastRow() === 0) {
+    secSheet.appendRow(["Section", "Course Code", "Mode"]);
+    secSheet.setFrozenRows(1);
+    secSheet.getRange(1, 1, 1, 3).setBackground("#1E633F").setFontColor("#FFFFFF").setFontWeight("bold");
+    secSheet.getRange("C2:C500").setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(VALID_CLASS_MODES, true).setAllowInvalid(false).build()
+    );
   }
 
   // Roster tab
@@ -408,7 +423,7 @@ function getConfig_() {
       if (!k || !v || v === "[PRIVATE]") continue;
       if (k === "CLASS_TITLE" || k === "EVENT_TITLE") out.CLASS_TITLE = v;
       if (k === "CLASS_ID" || k === "EVENT_ID") out.CLASS_ID = normalizeEventId_(v);
-      if (k === "CLASS_MODE") out.CLASS_MODE = v.toUpperCase() === "LECTURE_ONLY" ? "LECTURE_ONLY" : "LECTURE_LAB";
+      if (k === "CLASS_MODE") out.CLASS_MODE = normalizeClassMode_(v, "LECTURE_LAB");
       if (k === "TOKEN_MODE") out.TOKEN_MODE = v.toUpperCase() === "TOTP_ONLY" ? "TOTP_ONLY" : "HYBRID";
       if (k === "TOTP_PERIOD_SEC") out.TOTP_PERIOD_SEC = Math.max(10, Math.min(300, Number(v) || DEFAULT_TOTP_PERIOD_SEC));
       if (k === "MAX_OFFLINE_SYNC_DAYS") out.MAX_OFFLINE_SYNC_DAYS = Math.max(1, Math.min(90, Number(v) || DEFAULT_MAX_OFFLINE_SYNC_DAYS));
@@ -437,9 +452,17 @@ function normalizeMark_(mark) {
   return VALID_MARKS.indexOf(m) >= 0 ? m : "";
 }
 
+function normalizeClassMode_(mode, fallback) {
+  const m = String(mode || "").trim().toUpperCase();
+  if (VALID_CLASS_MODES.indexOf(m) >= 0) return m;
+  return VALID_CLASS_MODES.indexOf(fallback) >= 0 ? fallback : "LECTURE_LAB";
+}
+
 function normalizeSessionType_(st, classMode) {
+  const mode = normalizeClassMode_(classMode, "LECTURE_LAB");
+  if (mode === "LECTURE_ONLY") return "LEC";
+  if (mode === "LAB_ONLY") return "LAB";
   const t = String(st || "LEC").trim().toUpperCase();
-  if (classMode === "LECTURE_ONLY") return "LEC";
   return VALID_SESSION_TYPES.indexOf(t) >= 0 ? t : "LEC";
 }
 
@@ -574,25 +597,77 @@ function verifySessionToken_(token, cfg) {
 
 // ── Roster & Attendance Operations ───────────────────────────────────────────
 
-function loadRosterMap_() {
+function loadSectionsMap_(cfg, rosterList) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const secSheet = ss.getSheetByName("Sections");
+  const modeBySec = {};
+  const sections = [];
+  const seenSec = {};
+
+  if (secSheet && secSheet.getLastRow() >= 2) {
+    const rows = secSheet.getRange(2, 1, secSheet.getLastRow() - 1, 3).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const secName = String(rows[i][0] || "").trim();
+      const normSec = normalizeId_(secName);
+      if (!normSec) continue;
+      const courseCode = String(rows[i][1] || "").trim();
+      const mode = normalizeClassMode_(rows[i][2], cfg.CLASS_MODE);
+      modeBySec[normSec] = mode;
+      if (!seenSec[normSec]) {
+        seenSec[normSec] = true;
+        sections.push({ section: secName, courseCode: courseCode, classMode: mode });
+      }
+    }
+  }
+
+  // Add any sections present in Roster but missing from Sections tab (backward-compatible)
+  const list = Array.isArray(rosterList) ? rosterList : [];
+  for (let i = 0; i < list.length; i++) {
+    const secName = String(list[i].section || "").trim();
+    const normSec = normalizeId_(secName);
+    if (!normSec || seenSec[normSec]) continue;
+    seenSec[normSec] = true;
+    const mode = modeBySec[normSec] || normalizeClassMode_(cfg.CLASS_MODE, "LECTURE_LAB");
+    modeBySec[normSec] = mode;
+    sections.push({ section: secName, courseCode: "", classMode: mode });
+  }
+
+  return { sections: sections, sectionModes: modeBySec };
+}
+
+function loadRosterEntries_() {
   const rosterSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Roster");
-  const map = {};
-  if (!rosterSheet || rosterSheet.getLastRow() < 2) return map;
+  const byId = {};
+  const byIdSection = {};
+  const list = [];
+  if (!rosterSheet || rosterSheet.getLastRow() < 2) {
+    return { byId: byId, byIdSection: byIdSection, list: list };
+  }
   const rows = rosterSheet.getRange(2, 1, rosterSheet.getLastRow() - 1, 5).getValues();
   for (let i = 0; i < rows.length; i++) {
     const rawId = String(rows[i][0] || "").trim();
     const nid = normalizeId_(rawId);
     if (!nid) continue;
-    map[nid] = {
+    const sec = String(rows[i][2] || "").trim();
+    const normSec = normalizeId_(sec);
+    const entry = {
       studentId: nid,
       rawStudentId: rawId,
       fullName: String(rows[i][1] || "").trim(),
-      section: String(rows[i][2] || "").trim(),
+      section: sec,
+      normSection: normSec,
       pinHash: String(rows[i][3] || "").trim(),
       token: String(rows[i][4] || "").trim(),
     };
+    list.push(entry);
+    if (!byId[nid]) byId[nid] = entry;
+    if (normSec) byIdSection[nid + "|" + normSec] = entry;
   }
-  return map;
+  return { byId: byId, byIdSection: byIdSection, list: list };
+}
+
+function loadRosterMap_() {
+  return loadRosterEntries_().byId;
 }
 
 function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
@@ -602,15 +677,21 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
     return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
   }
 
-  const rosterMap = loadRosterMap_();
+  const rosterData = loadRosterEntries_();
+  const secData = loadSectionsMap_(cfg, rosterData.list);
   const compactRoster = {};
-  Object.keys(rosterMap).forEach(function (k) {
-    const st = rosterMap[k];
+  const compactByIdSec = {};
+  Object.keys(rosterData.byId).forEach(function (k) {
+    const st = rosterData.byId[k];
     compactRoster[k] = [st.fullName, st.section, st.rawStudentId];
+  });
+  Object.keys(rosterData.byIdSection).forEach(function (k) {
+    const st = rosterData.byIdSection[k];
+    compactByIdSec[k] = [st.fullName, st.section, st.rawStudentId];
   });
 
   const targetDate = filterDate ? normalizeIsoDate_(filterDate) : "";
-  const targetType = filterType ? normalizeSessionType_(filterType, cfg.CLASS_MODE) : "";
+  const targetType = filterType ? normalizeSessionType_(filterType, "LECTURE_LAB") : "";
   const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
   const records = [];
   const seen = {};
@@ -619,7 +700,9 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
     const rows = logSheet.getRange(2, 1, logSheet.getLastRow() - 1, 9).getValues();
     for (let i = 0; i < rows.length; i++) {
       const sDate = normalizeIsoDate_(rows[i][1]);
-      const sType = normalizeSessionType_(rows[i][2], cfg.CLASS_MODE);
+      const secNorm = normalizeId_(rows[i][5]);
+      const secMode = secData.sectionModes[secNorm] || cfg.CLASS_MODE;
+      const sType = normalizeSessionType_(rows[i][2], secMode);
       const nid = normalizeId_(rows[i][3]);
       const mark = normalizeMark_(rows[i][6]);
       if (!nid || !mark) continue;
@@ -629,6 +712,7 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
         sessionDate: sDate,
         sessionType: sType,
         studentId: nid,
+        section: String(rows[i][5] || "").trim(),
         mark: mark,
         source: String(rows[i][7] || "QR"),
       });
@@ -644,20 +728,22 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
     classId: cfg.CLASS_ID,
     eventId: cfg.CLASS_ID,
     classMode: cfg.CLASS_MODE,
+    sections: secData.sections,
+    sectionModes: secData.sectionModes,
     usherLabel: sess.label,
     roster: compactRoster,
+    rosterByIdSection: compactByIdSec,
     records: records,
     seen: seen,
   };
 }
 
-function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode, scannedAt) {
+function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode, scannedAt, targetSection, sectionModes) {
   const normMark = normalizeMark_(mark || "P");
   if (!normMark) {
     return { ok: false, status: "INVALID_MARK", message: "Mark must be P, A, L, or E." };
   }
   const isoDate = normalizeIsoDate_(sessionDate);
-  const normType = normalizeSessionType_(sessionType, cfg.CLASS_MODE);
 
   let normId = "";
   let source = manualMode ? "MANUAL" : "QR";
@@ -683,6 +769,9 @@ function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessi
       const nowSec = Math.floor(Date.now() / 1000);
       const scanSec = Number(scannedAt) > 0 ? Math.floor(Number(scannedAt)) : nowSec;
       const ageSec = nowSec - scanSec;
+      if (ageSec < -300) {
+        return { ok: false, status: "FUTURE_SCAN", message: "Scan timestamp is in the future. Check device clock." };
+      }
       const maxAgeSec = (cfg.MAX_OFFLINE_SYNC_DAYS || DEFAULT_MAX_OFFLINE_SYNC_DAYS) * 86400;
       if (ageSec > maxAgeSec) {
         return { ok: false, status: "EXPIRED_SYNC", message: "Offline scan exceeds maximum sync window." };
@@ -712,10 +801,17 @@ function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessi
     }
   }
 
-  const student = rosterMap[normId];
+  const byIdSec = rosterMap && rosterMap.byIdSection ? rosterMap.byIdSection : null;
+  const byId = rosterMap && rosterMap.byId ? rosterMap.byId : rosterMap;
+  const normTargetSec = normalizeId_(targetSection);
+  const student = (byIdSec && normTargetSec && byIdSec[normId + "|" + normTargetSec]) || (byId && byId[normId]);
   if (!student) {
     return { ok: false, status: "NOT_FOUND", message: "Student ID not found in class roster." };
   }
+
+  const resolvedSecNorm = normalizeId_(student.section);
+  const secMode = (sectionModes && (sectionModes[resolvedSecNorm] || (normTargetSec && sectionModes[normTargetSec]))) || cfg.CLASS_MODE;
+  const normType = normalizeSessionType_(sessionType, secMode);
 
   return {
     ok: true,
@@ -734,8 +830,20 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
     return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
   }
 
-  const rosterMap = loadRosterMap_();
-  const v = _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode);
+  const rosterData = loadRosterEntries_();
+  const secData = loadSectionsMap_(cfg, rosterData.list);
+  const v = _validateClassroomScanItem_(
+    cfg,
+    rosterData,
+    payload,
+    sessionDate,
+    sessionType,
+    mark,
+    manualMode,
+    null,
+    "",
+    secData.sectionModes
+  );
   if (!v.ok) {
     return v;
   }
@@ -784,8 +892,9 @@ function recordClassroomBatch_(sessionToken, scans) {
     return { ok: true, status: "OK", processed: 0, results: [] };
   }
 
-  // Load Roster ONCE for the entire batch (eliminates N+1 Sheet reads)
-  const rosterMap = loadRosterMap_();
+  // Load Roster & Sections ONCE for the entire batch (eliminates N+1 Sheet reads)
+  const rosterData = loadRosterEntries_();
+  const secData = loadSectionsMap_(cfg, rosterData.list);
   const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
   const results = [];
   const rowsToAppend = [];
@@ -795,13 +904,15 @@ function recordClassroomBatch_(sessionToken, scans) {
     const isManual = Boolean(item.manual);
     const v = _validateClassroomScanItem_(
       cfg,
-      rosterMap,
+      rosterData,
       isManual ? item.studentId : item.payload,
       item.sessionDate,
       item.sessionType,
       item.mark,
       isManual,
-      item.scannedAt
+      item.scannedAt,
+      item.targetSection || "",
+      secData.sectionModes
     );
     if (!v.ok) {
       results.push(v);
@@ -861,8 +972,8 @@ function lookupStudentPass_(studentId, section, passPin, lastName) {
   ) {
     return { ok: false, status: "RATE_LIMITED", message: "Too many lookup attempts. Please wait 5 minutes." };
   }
-  const rosterMap = loadRosterMap_();
-  const student = rosterMap[nid];
+  const rosterData = loadRosterEntries_();
+  const student = rosterData.byIdSection[nid + "|" + normSecIn];
   const genericErr = { ok: false, status: "UNAUTHORIZED", message: "Verification details do not match class roster." };
   if (!student) {
     return genericErr;

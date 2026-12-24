@@ -35,6 +35,9 @@ jobs:
       - name: Run full Grade Portal test & syntax suite
         run: npm run test:grades
 
+      - name: Run Attendance backend Node test suite
+        run: node tests/attendance/code-gs.test.js
+
       - name: Verify pre-compiled Tailwind + DaisyUI CSS is up to date
         run: |
           node -e "
@@ -57,7 +60,7 @@ jobs:
 
       - name: Guard against accidental PII or credential files in Git
         run: |
-          if git ls-files | grep -Ei '^(SCHOOL FILES|SIGNED_OUTPUT/)|(^|/)\.clasprc\.json$|(^|/)apps_script/grades/\.clasp\.json$|(^|/)\.env(\.|$)'; then
+          if git ls-files | grep -Ei '^(SCHOOL FILES|SIGNED_OUTPUT/|verify_output/)|(^|/)\.clasprc\.json$|(^|/)apps_script/(grades|attendance)/\.clasp\.json$|(^|/)\.env(\.|$)'; then
             echo "ERROR: Raw student/school or credential file tracked in Git!"
             exit 1
           fi
