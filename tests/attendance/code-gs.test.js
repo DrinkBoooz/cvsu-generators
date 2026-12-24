@@ -356,7 +356,28 @@ function run() {
   assert.strictEqual(h.sheets['Attendance Log'].length, beforeLen, 'Attendance Log row count must not grow on upsert');
   void dupRes;
 
-  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-12 checks passed)');
+  // A-BE-13: importSections API & importSectionsFromSheet helper (auth guard, upsert, 3-mode)
+  assert.strictEqual(h.callPost({ action: 'importSections', sessionToken: 'bad', sections: [{ section: 'CS 9-9', courseCode: 'TEST 101', classMode: 'LAB_ONLY' }] }).status, 'UNAUTHORIZED');
+  const impApi = h.callPost({
+    action: 'importSections',
+    sessionToken: token,
+    sections: [
+      { section: 'CS 1-6', courseCode: 'DCIT 21', classMode: 'LAB_ONLY' },
+      { section: 'CS 4-3', courseCode: 'COSC 111', classMode: 'LECTURE_LAB' },
+      { section: 'BSCS 1-1', courseCode: 'GNED 01', classMode: 'LECTURE_ONLY' },
+    ],
+  });
+  assert.strictEqual(impApi.ok, true);
+  assert.strictEqual(impApi.added, 2);
+  assert.strictEqual(impApi.updated, 1);
+  assert.strictEqual(impApi.sectionModes.CS16, 'LAB_ONLY');
+  assert.strictEqual(impApi.sectionModes.CS43, 'LECTURE_LAB');
+
+  const impSheet = h.ctx.importSectionsFromSheet('Section,Course Code,Mode\nCS 4-5,COSC 111,LECTURE_LAB\nIT 1-1,CVSU 101,LECTURE_ONLY');
+  assert.strictEqual(impSheet.ok, true);
+  assert.strictEqual(impSheet.added, 2);
+
+  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-13 checks passed)');
 }
 
 run();

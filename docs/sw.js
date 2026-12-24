@@ -1,4 +1,4 @@
-const CACHE_NAME = "cvsu-classroom-attendance-v9";
+const CACHE_NAME = "cvsu-classroom-attendance-v10";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const SHELL_ASSETS = [
   "./styles.css",
   "./config.js",
   "./common.js",
+  "./schedule-import.js",
   "./scanner.js",
   "./pass.js",
   "./vendor/html5-qrcode.min.js",
