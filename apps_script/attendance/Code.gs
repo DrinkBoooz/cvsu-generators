@@ -18,6 +18,9 @@ const PIN_LOCKOUT_SEC = 600; // 10 min lockout
 const PASS_LOOKUP_MAX = 8;
 const PASS_LOOKUP_GLOBAL_MAX = 60;
 const PASS_LOOKUP_WINDOW_SEC = 300; // 5 min window
+const DEFAULT_TOTP_PERIOD_SEC = 30;
+const DEFAULT_TOTP_SKEW_STEPS = 1;
+const DEFAULT_MAX_OFFLINE_SYNC_DAYS = 30;
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -245,6 +248,9 @@ function getConfig_() {
     CLASS_TITLE: "CvSU Class",
     CLASS_ID: "CVSU-CLASS",
     CLASS_MODE: "LECTURE_LAB",
+    TOKEN_MODE: "HYBRID", // HYBRID | TOTP_ONLY
+    TOTP_PERIOD_SEC: DEFAULT_TOTP_PERIOD_SEC,
+    MAX_OFFLINE_SYNC_DAYS: DEFAULT_MAX_OFFLINE_SYNC_DAYS,
     PORTAL_BASE_URL: DEFAULT_PORTAL_BASE_URL,
     USHER_PIN: props.getProperty("USHER_PIN") || "",
     SECRET_SALT: props.getProperty("SECRET_SALT") || "",
@@ -260,6 +266,9 @@ function getConfig_() {
       if (k === "CLASS_TITLE" || k === "EVENT_TITLE") out.CLASS_TITLE = v;
       if (k === "CLASS_ID" || k === "EVENT_ID") out.CLASS_ID = normalizeEventId_(v);
       if (k === "CLASS_MODE") out.CLASS_MODE = v.toUpperCase() === "LECTURE_ONLY" ? "LECTURE_ONLY" : "LECTURE_LAB";
+      if (k === "TOKEN_MODE") out.TOKEN_MODE = v.toUpperCase() === "TOTP_ONLY" ? "TOTP_ONLY" : "HYBRID";
+      if (k === "TOTP_PERIOD_SEC") out.TOTP_PERIOD_SEC = Math.max(10, Math.min(300, Number(v) || DEFAULT_TOTP_PERIOD_SEC));
+      if (k === "MAX_OFFLINE_SYNC_DAYS") out.MAX_OFFLINE_SYNC_DAYS = Math.max(1, Math.min(90, Number(v) || DEFAULT_MAX_OFFLINE_SYNC_DAYS));
       if (k === "PORTAL_BASE_URL") out.PORTAL_BASE_URL = v;
       if (k === "USHER_PIN" && !out.USHER_PIN) out.USHER_PIN = v;
       if (k === "SECRET_SALT" && !out.SECRET_SALT) out.SECRET_SALT = v;
@@ -360,6 +369,16 @@ function generateStudentToken_(classId, normId, salt) {
   const evt = normalizeEventId_(classId);
   const sig = hmacHex16_("v2|" + evt + "|" + normId, salt);
   return "v2|" + evt + "|" + normId + "|" + sig;
+}
+
+function deriveTotpSeed_(classId, normId, salt) {
+  const evt = normalizeEventId_(classId);
+  return hmacHex64_("totp-seed|" + evt + "|" + normId, salt);
+}
+
+function computeV3Hmac16_(classId, normId, step, totpSeed) {
+  const evt = normalizeEventId_(classId);
+  return hmacHex16_("v3|" + evt + "|" + normId + "|" + step, String(totpSeed || "").toUpperCase());
 }
 
 function verifyInstructorPin_(pin, label) {
@@ -489,7 +508,7 @@ function getClassroomSnapshot_(sessionToken, filterDate, filterType) {
   };
 }
 
-function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode) {
+function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessionType, mark, manualMode, scannedAt) {
   const normMark = normalizeMark_(mark || "P");
   if (!normMark) {
     return { ok: false, status: "INVALID_MARK", message: "Mark must be P, A, L, or E." };
@@ -498,20 +517,55 @@ function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessi
   const normType = normalizeSessionType_(sessionType, cfg.CLASS_MODE);
 
   let normId = "";
+  let source = manualMode ? "MANUAL" : "QR";
   if (manualMode) {
     normId = normalizeId_(payload);
   } else {
     const parts = String(payload || "").trim().split("|");
-    if (parts.length !== 4 || parts[0] !== "v2") {
-      return { ok: false, status: "INVALID_QR", message: "Malformed v2 QR payload." };
-    }
-    if (normalizeEventId_(parts[1]) !== cfg.CLASS_ID) {
-      return { ok: false, status: "WRONG_CLASS", message: "QR pass belongs to a different class." };
-    }
-    normId = normalizeId_(parts[2]);
-    const expectedSig = hmacHex16_("v2|" + cfg.CLASS_ID + "|" + normId, cfg.SECRET_SALT);
-    if (!constantTimeEquals_(parts[3].toUpperCase(), expectedSig)) {
-      return { ok: false, status: "INVALID_SIG", message: "Invalid QR signature." };
+    if (parts.length === 5 && parts[0] === "v3") {
+      if (normalizeEventId_(parts[1]) !== cfg.CLASS_ID) {
+        return { ok: false, status: "WRONG_CLASS", message: "QR pass belongs to a different class." };
+      }
+      normId = normalizeId_(parts[2]);
+      const stepStr = String(parts[3] || "").trim();
+      if (!/^\d+$/.test(stepStr)) {
+        return { ok: false, status: "INVALID_QR", message: "Invalid v3 QR time step." };
+      }
+      const step = Number(stepStr);
+      const seed = deriveTotpSeed_(cfg.CLASS_ID, normId, cfg.SECRET_SALT);
+      const expectedSig = computeV3Hmac16_(cfg.CLASS_ID, normId, step, seed);
+      if (!constantTimeEquals_(String(parts[4] || "").toUpperCase(), expectedSig)) {
+        return { ok: false, status: "INVALID_SIG", message: "Invalid rotating QR signature." };
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      const scanSec = Number(scannedAt) > 0 ? Math.floor(Number(scannedAt)) : nowSec;
+      const ageSec = nowSec - scanSec;
+      const maxAgeSec = (cfg.MAX_OFFLINE_SYNC_DAYS || DEFAULT_MAX_OFFLINE_SYNC_DAYS) * 86400;
+      if (ageSec > maxAgeSec) {
+        return { ok: false, status: "EXPIRED_SYNC", message: "Offline scan exceeds maximum sync window." };
+      }
+      const period = cfg.TOTP_PERIOD_SEC || DEFAULT_TOTP_PERIOD_SEC;
+      const refStep = Math.floor(scanSec / period);
+      if (Math.abs(step - refStep) > DEFAULT_TOTP_SKEW_STEPS) {
+        return { ok: false, status: "EXPIRED_QR", message: "Rotating QR expired. Check student's device clock or show current pass." };
+      }
+      if (ageSec > 86400) {
+        source = "QR-DELAYED";
+      }
+    } else if (parts.length === 4 && parts[0] === "v2") {
+      if (cfg.TOKEN_MODE === "TOTP_ONLY") {
+        return { ok: false, status: "STATIC_DISABLED", message: "Static v2 passes are disabled. Use the rotating QR pass app." };
+      }
+      if (normalizeEventId_(parts[1]) !== cfg.CLASS_ID) {
+        return { ok: false, status: "WRONG_CLASS", message: "QR pass belongs to a different class." };
+      }
+      normId = normalizeId_(parts[2]);
+      const expectedSig = hmacHex16_("v2|" + cfg.CLASS_ID + "|" + normId, cfg.SECRET_SALT);
+      if (!constantTimeEquals_(parts[3].toUpperCase(), expectedSig)) {
+        return { ok: false, status: "INVALID_SIG", message: "Invalid QR signature." };
+      }
+    } else {
+      return { ok: false, status: "INVALID_QR", message: "Malformed QR payload (expected v2 or v3)." };
     }
   }
 
@@ -526,7 +580,7 @@ function _validateClassroomScanItem_(cfg, rosterMap, payload, sessionDate, sessi
     isoDate: isoDate,
     normType: normType,
     normMark: normMark,
-    source: manualMode ? "MANUAL" : "QR",
+    source: source,
   };
 }
 
@@ -603,7 +657,8 @@ function recordClassroomBatch_(sessionToken, scans) {
       item.sessionDate,
       item.sessionType,
       item.mark,
-      isManual
+      isManual,
+      item.scannedAt
     );
     if (!v.ok) {
       results.push(v);
@@ -686,6 +741,7 @@ function lookupStudentPass_(studentId, section, passPin, lastName) {
     }
   }
   const token = generateStudentToken_(cfg.CLASS_ID, nid, cfg.SECRET_SALT);
+  const totpSeed = deriveTotpSeed_(cfg.CLASS_ID, nid, cfg.SECRET_SALT);
   return {
     ok: true,
     status: "OK",
@@ -695,5 +751,8 @@ function lookupStudentPass_(studentId, section, passPin, lastName) {
     fullName: student.fullName,
     section: student.section,
     token: token,
+    totpSeed: totpSeed,
+    totpPeriodSec: cfg.TOTP_PERIOD_SEC || DEFAULT_TOTP_PERIOD_SEC,
+    tokenMode: cfg.TOKEN_MODE || "HYBRID",
   };
 }

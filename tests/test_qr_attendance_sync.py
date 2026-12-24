@@ -135,6 +135,115 @@ def test_record_qr_scan_and_duplicate_detection(tmp_path):
     assert res_manual["status"] == "L"
 
 
+def test_v3_rotating_totp_sign_verify_and_skew():
+    from modules.services.qr_attendance import (
+        derive_totp_seed,
+        generate_rotating_token,
+        verify_rotating_token,
+    )
+
+    salt = "b" * 48
+    seed = derive_totp_seed("BSCS14-2026", "2026-10001", salt)
+    assert len(seed) == 64
+    # Deterministic per student, different across students
+    assert seed == derive_totp_seed("BSCS14-2026", "2026-10001", salt)
+    assert seed != derive_totp_seed("BSCS14-2026", "2026-10002", salt)
+
+    base_ts = 1_760_000_000
+    tok = generate_rotating_token("BSCS14-2026", "2026-10001", seed, timestamp=base_ts, period_sec=30)
+    assert tok.startswith(f"v3|BSCS14-2026|202610001|{base_ts // 30}|")
+
+    # Exact step accepted
+    ok_now = verify_rotating_token(tok, "BSCS14-2026", salt, now_ts=base_ts, period_sec=30, skew_steps=1)
+    assert ok_now["valid"] is True
+    assert ok_now["student_id"] == "202610001"
+    assert ok_now["step"] == base_ts // 30
+
+    # +-1 step skew accepted (minor clock drift)
+    ok_plus = verify_rotating_token(tok, "BSCS14-2026", salt, now_ts=base_ts + 30, period_sec=30, skew_steps=1)
+    assert ok_plus["valid"] is True
+    ok_minus = verify_rotating_token(tok, "BSCS14-2026", salt, now_ts=base_ts - 30, period_sec=30, skew_steps=1)
+    assert ok_minus["valid"] is True
+
+    # Expired (>1 step away) rejected
+    expired = verify_rotating_token(tok, "BSCS14-2026", salt, now_ts=base_ts + 90, period_sec=30, skew_steps=1)
+    assert expired["valid"] is False
+    assert "expired" in expired["reason"].lower()
+
+    # Tampered signature rejected
+    bad_sig = verify_rotating_token(tok[:-4] + "AAAA", "BSCS14-2026", salt, now_ts=base_ts)
+    assert bad_sig["valid"] is False
+    assert "signature" in bad_sig["reason"].lower()
+
+    # Wrong class rejected
+    wrong_cls = verify_rotating_token(tok, "OTHER-CLASS", salt, now_ts=base_ts)
+    assert wrong_cls["valid"] is False
+
+
+def test_v3_delayed_offline_sync_and_token_mode(tmp_path):
+    from modules.services.qr_attendance import (
+        derive_totp_seed,
+        generate_rotating_token,
+        generate_student_token,
+        record_qr_scan,
+    )
+
+    store = _seed_store(tmp_path)
+    salt = store.get_or_create_secret_salt("BSCS 1-4|202612040")
+    seed = derive_totp_seed("BSCS14", "2026-10001", salt)
+
+    # Scan captured 48h ago (instructor forgot to sync within 24h) -> STILL ACCEPTED, marked delayed
+    now_ts = 1_760_500_000
+    scan_ts_48h = now_ts - (48 * 3600)
+    tok_48h = generate_rotating_token("BSCS14", "2026-10001", seed, timestamp=scan_ts_48h)
+    res_delayed = record_qr_scan(
+        store=store,
+        section_key="BSCS 1-4|202612040",
+        payload=tok_48h,
+        session_date="2026-08-17",
+        status="P",
+        event_id="BSCS14",
+        secret_salt=salt,
+        scanned_at=scan_ts_48h,
+        now_ts=now_ts,
+    )
+    assert res_delayed["ok"] is True
+    assert res_delayed["delayed"] is True
+    assert res_delayed["source"] == "qr-delayed"
+
+    # Scan captured 35 days ago -> rejected (>30-day offline ceiling)
+    scan_ts_35d = now_ts - (35 * 86400)
+    tok_35d = generate_rotating_token("BSCS14", "2026-10001", seed, timestamp=scan_ts_35d)
+    res_too_old = record_qr_scan(
+        store=store,
+        section_key="BSCS 1-4|202612040",
+        payload=tok_35d,
+        session_date="2026-08-17",
+        status="P",
+        event_id="BSCS14",
+        secret_salt=salt,
+        scanned_at=scan_ts_35d,
+        now_ts=now_ts,
+    )
+    assert res_too_old["ok"] is False
+    assert "30" in res_too_old["error"] or "old" in res_too_old["error"].lower()
+
+    # TOTP_ONLY rejects static v2 pass
+    static_v2 = generate_student_token("BSCS14", "2026-10002", salt)
+    res_v2_blocked = record_qr_scan(
+        store=store,
+        section_key="BSCS 1-4|202612040",
+        payload=static_v2,
+        session_date="2026-08-17",
+        status="P",
+        event_id="BSCS14",
+        secret_salt=salt,
+        token_mode="TOTP_ONLY",
+    )
+    assert res_v2_blocked["ok"] is False
+    assert "rotating" in res_v2_blocked["error"].lower() or "v3" in res_v2_blocked["error"].lower()
+
+
 def test_sync_from_wide_matrix_csv_and_xlsx(tmp_path):
     from modules.services.qr_attendance import sync_from_sheet_file
 

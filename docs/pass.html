@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1E633F" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';"
@@ -64,14 +66,24 @@
       </section>
 
       <section id="passResultCard" class="card d-none text-center" aria-labelledby="passStudentName">
+        <div class="pass-status-row">
+          <span id="offlineReadyBadge" class="badge tabular-nums d-none" role="status" aria-live="polite">Ready offline</span>
+          <span id="passModeBadge" class="badge tabular-nums">Live rotating QR</span>
+        </div>
         <h2 id="passStudentName">Student Name</h2>
         <p id="passStudentMeta" class="tabular-nums">Student ID · Section</p>
         <canvas id="passCardCanvas" class="pass-canvas" width="360" height="460" role="img" aria-label="Student attendance QR pass"></canvas>
+        <div id="totpTimerWrap" class="totp-timer-wrap d-none" aria-live="off">
+          <div class="totp-bar-track"><div id="totpBarFill" class="totp-bar-fill"></div></div>
+          <p id="totpTimerText" class="field-hint tabular-nums">Refreshes in 30s</p>
+        </div>
         <div class="row">
-          <button id="downloadPassBtn" class="primary" type="button">Download QR pass (PNG)</button>
+          <button id="installAppBtn" class="primary d-none" type="button">Install Pass App</button>
+          <button id="downloadPassBtn" class="primary d-none" type="button">Download QR pass (PNG)</button>
           <button id="switchStudentBtn" type="button">Switch student</button>
         </div>
-        <p class="field-hint">Using a shared campus PC? Click Switch student after downloading your pass.</p>
+        <p id="installHint" class="field-hint d-none"></p>
+        <p class="field-hint">Using a shared campus PC? Click Switch student after finishing.</p>
         <div id="downloadFeedback" class="status-box status-ok d-none" role="status" aria-live="polite"></div>
       </section>
     </main>

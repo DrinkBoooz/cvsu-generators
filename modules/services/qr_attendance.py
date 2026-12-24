@@ -94,6 +94,113 @@ def _compute_v2_hmac(event_id: str, norm_student_id: str, secret_salt: str) -> s
     return hmac.new(key, msg, hashlib.sha256).hexdigest()[:16].upper()
 
 
+def derive_totp_seed(event_id: str, student_id: str, secret_salt: str) -> str:
+    """Derive a per-student TOTP seed (64-char uppercase hex) without exposing master secret_salt."""
+    if not secret_salt:
+        raise ValueError("secret_salt is required.")
+    evt = normalize_event_id(event_id)
+    norm_id = AttendanceStore.normalize_student_id(student_id)
+    if not norm_id:
+        raise ValueError("student_id must be non-empty.")
+    msg = f"totp-seed|{evt}|{norm_id}".encode("utf-8")
+    key = str(secret_salt).encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest().upper()
+
+
+def _compute_v3_hmac(event_id: str, norm_student_id: str, step: int, totp_seed: str) -> str:
+    msg = f"v3|{event_id}|{norm_student_id}|{step}".encode("utf-8")
+    key = str(totp_seed).upper().encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:16].upper()
+
+
+def generate_rotating_token(
+    event_id: str,
+    student_id: str,
+    totp_seed: str,
+    timestamp: Optional[float] = None,
+    period_sec: int = 30,
+) -> str:
+    """Generate a time-windowed v3|<EVENT_ID>|<STUDENT_ID>|<STEP>|<HMAC16> rotating QR token."""
+    if not totp_seed:
+        raise ValueError("totp_seed is required.")
+    evt = normalize_event_id(event_id)
+    norm_id = AttendanceStore.normalize_student_id(student_id)
+    if not norm_id:
+        raise ValueError("student_id must be non-empty.")
+    period = max(10, int(period_sec or 30))
+    ts = int(time.time() if timestamp is None else timestamp)
+    step = ts // period
+    sig = _compute_v3_hmac(evt, norm_id, step, totp_seed)
+    return f"v3|{evt}|{norm_id}|{step}|{sig}"
+
+
+def verify_rotating_token(
+    payload: str,
+    expected_event_id: str,
+    secret_salt: str,
+    now_ts: Optional[float] = None,
+    period_sec: int = 30,
+    skew_steps: int = 1,
+) -> Dict[str, Any]:
+    """Verify a v3 rotating QR token against secret_salt and time window (with configurable skew)."""
+    if not secret_salt or not isinstance(secret_salt, str):
+        return {"valid": False, "student_id": "", "event_id": "", "step": 0, "reason": "Missing verification key"}
+
+    raw = str(payload or "").strip()
+    parts = raw.split("|")
+    if len(parts) != 5 or parts[0] != "v3":
+        return {"valid": False, "student_id": "", "event_id": "", "step": 0, "reason": "Malformed v3 QR payload"}
+
+    _, evt, sid, step_raw, provided_sig = parts
+    norm_evt = normalize_event_id(evt)
+    exp_evt = normalize_event_id(expected_event_id)
+    if norm_evt != exp_evt:
+        return {
+            "valid": False,
+            "student_id": sid,
+            "event_id": norm_evt,
+            "step": 0,
+            "reason": f"Event mismatch (got {norm_evt}, expected {exp_evt})",
+        }
+
+    norm_id = AttendanceStore.normalize_student_id(sid)
+    if not norm_id:
+        return {"valid": False, "student_id": "", "event_id": norm_evt, "step": 0, "reason": "Empty student ID"}
+
+    if not re.fullmatch(r"\d+", step_raw.strip()):
+        return {"valid": False, "student_id": norm_id, "event_id": norm_evt, "step": 0, "reason": "Invalid time step"}
+    step = int(step_raw.strip())
+
+    sig_upper = provided_sig.strip().upper()
+    if not re.fullmatch(r"[0-9A-F]{16}", sig_upper):
+        return {"valid": False, "student_id": norm_id, "event_id": norm_evt, "step": step, "reason": "Invalid HMAC signature format"}
+
+    seed = derive_totp_seed(norm_evt, norm_id, secret_salt)
+    expected_sig = _compute_v3_hmac(norm_evt, norm_id, step, seed)
+    if not hmac.compare_digest(sig_upper, expected_sig):
+        return {
+            "valid": False,
+            "student_id": norm_id,
+            "event_id": norm_evt,
+            "step": step,
+            "reason": "Invalid HMAC signature",
+        }
+
+    period = max(10, int(period_sec or 30))
+    ref_ts = int(time.time() if now_ts is None else now_ts)
+    current_step = ref_ts // period
+    if abs(step - current_step) > max(0, int(skew_steps)):
+        return {
+            "valid": False,
+            "student_id": norm_id,
+            "event_id": norm_evt,
+            "step": step,
+            "reason": "Rotating QR code expired. Ask student to show current pass (or check device clock).",
+        }
+
+    return {"valid": True, "student_id": norm_id, "event_id": norm_evt, "step": step, "reason": "OK"}
+
+
 def generate_student_token(event_id: str, student_id: str, secret_salt: str) -> str:
     """Generate a CSSO-compatible v2 signed QR payload for a student."""
     if not secret_salt:
@@ -160,10 +267,16 @@ def record_qr_scan(
     event_id: Optional[str] = None,
     secret_salt: Optional[str] = None,
     manual_mode: bool = False,
+    scanned_at: Optional[float] = None,
+    now_ts: Optional[float] = None,
+    period_sec: int = 30,
+    skew_steps: int = 1,
+    token_mode: str = "HYBRID",
+    max_offline_days: int = 30,
 ) -> Dict[str, Any]:
     """
-    Verify a QR token (or manual Student ID when manual_mode=True), validate roster
-    membership in section_key, and record P/A/L/E in AttendanceStore.
+    Verify a QR token (v2 static or v3 rotating TOTP, or manual Student ID when manual_mode=True),
+    validate roster membership in section_key, and record P/A/L/E in AttendanceStore.
     """
     iso_date = store.validate_iso_date(session_date)
     norm_status = store.validate_status(status or "P")
@@ -174,15 +287,42 @@ def record_qr_scan(
     if not raw:
         return {"ok": False, "error": "Empty scan payload."}
 
+    delayed = False
+    mode_norm = str(token_mode or "HYBRID").strip().upper()
     if manual_mode:
         student_id = store.normalize_student_id(raw)
         if not student_id:
             return {"ok": False, "error": "Invalid Student ID."}
         source = "manual"
         note = "manual_checkin"
+    elif raw.startswith("v3|"):
+        salt = secret_salt or store.get_or_create_secret_salt(section_key)
+        exp_evt = event_id or normalize_event_id(section_key)
+        ref_now = int(time.time() if now_ts is None else now_ts)
+        ref_scan = int(ref_now if scanned_at is None else scanned_at)
+        age_sec = ref_now - ref_scan
+        max_age_sec = max(1, int(max_offline_days)) * 86400
+        if age_sec > max_age_sec:
+            return {"ok": False, "error": f"Offline scan is too old (exceeds {max_offline_days}-day sync window)."}
+        check = verify_rotating_token(
+            raw,
+            expected_event_id=exp_evt,
+            secret_salt=salt,
+            now_ts=ref_scan,
+            period_sec=period_sec,
+            skew_steps=skew_steps,
+        )
+        if not check["valid"]:
+            return {"ok": False, "error": check["reason"]}
+        student_id = check["student_id"]
+        delayed = age_sec > 86400
+        source = "qr-delayed" if delayed else "qr"
+        note = f"qr3:{check['event_id']}:{check['step']}" + (":delayed" if delayed else "")
     else:
         if not raw.startswith("v2|"):
-            return {"ok": False, "error": "Unsigned QR payload rejected. Use a signed v2 QR pass or Manual Check-In."}
+            return {"ok": False, "error": "Unsigned QR payload rejected. Use a signed v2/v3 QR pass or Manual Check-In."}
+        if mode_norm == "TOTP_ONLY":
+            return {"ok": False, "error": "Static v2 QR pass is disabled. Use the rotating v3 QR pass app."}
         salt = secret_salt or store.get_or_create_secret_salt(section_key)
         exp_evt = event_id or normalize_event_id(section_key)
         check = verify_student_token(raw, expected_event_id=exp_evt, secret_salt=salt)
@@ -219,6 +359,7 @@ def record_qr_scan(
         "session_date": iso_date,
         "status": norm_status,
         "source": source,
+        "delayed": delayed,
         "summary": saved["summary"],
     }
 
