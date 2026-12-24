@@ -56,6 +56,17 @@ test.describe('CvSU Attendance & QR Pass E2E Suite', () => {
     await page.goto('/pass.html?api=https://evil.example/exec');
     await expect(page.locator('#passErrorBox')).toBeVisible();
     await expect(page.locator('#lookupBtn')).toBeDisabled();
+
+    // Google Workspace domain URLs (/a/cvsu.edu.ph/macros/s/<id>/exec) must be accepted
+    const wsUrl = 'https://script.google.com/a/cvsu.edu.ph/macros/s/AKfycbxSYNTHETICWORKSPACE00000000000001/exec';
+    await page.goto('/pass.html?api=' + encodeURIComponent(wsUrl));
+    await expect(page.locator('#passErrorBox')).toBeHidden();
+    await expect(page.locator('#lookupBtn')).toBeEnabled();
+
+    // Path-traversal / /dev URLs must stay blocked
+    await page.goto('/pass.html?api=' + encodeURIComponent('https://script.google.com/a/cvsu.edu.ph/macros/s/AKfycbxTEST/dev'));
+    await expect(page.locator('#passErrorBox')).toBeVisible();
+    await expect(page.locator('#lookupBtn')).toBeDisabled();
   });
 
   test('A-UI-02/03/04: Student Pass rotating QR, Switch student clear, and ?api= multi-class isolation', async ({ page }) => {
