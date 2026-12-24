@@ -132,24 +132,31 @@ function normalizeWebAppExecUrl_(rawUrl) {
   return s;
 }
 
+function extractDeploymentId_(rawUrlOrId) {
+  const s = String(rawUrlOrId || "").trim();
+  if (/^AKfycb[A-Za-z0-9_-]{20,120}$/.test(s)) return s;
+  const m = s.match(/\/s\/([A-Za-z0-9_-]+)\/exec$/);
+  return m ? m[1] : "";
+}
+
 function showShareableAttendanceLinks() {
   const cfg = getConfig_();
-  let webAppUrl = cfg.WEB_APP_URL ? normalizeWebAppExecUrl_(cfg.WEB_APP_URL) : "";
+  let depId = extractDeploymentId_(cfg.DEPLOYMENT_ID || cfg.WEB_APP_URL || "");
   let usedFallback = false;
-  if (!webAppUrl) {
+  if (!depId) {
     try {
-      webAppUrl = normalizeWebAppExecUrl_(ScriptApp.getService().getUrl() || "");
+      depId = extractDeploymentId_(ScriptApp.getService().getUrl() || "");
       usedFallback = true;
     } catch (e) {}
   }
-  if (!webAppUrl) {
+  if (!depId) {
     SpreadsheetApp.getUi().alert("Deploy this script as a Web App first (Deploy -> New deployment -> Web app), then open this dialog again.");
     return;
   }
   const base = String(cfg.PORTAL_BASE_URL || DEFAULT_PORTAL_BASE_URL).replace(/\/+$/, "");
-  const encodedApi = encodeURIComponent(webAppUrl);
-  const scannerUrl = base + "/?api=" + encodedApi;
-  const passUrl = base + "/pass.html?api=" + encodedApi;
+  const encodedId = encodeURIComponent(depId);
+  const scannerUrl = base + "/?id=" + encodedId;
+  const passUrl = base + "/pass.html?id=" + encodedId;
   const esc = function (s) {
     return String(s || "").replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -169,7 +176,7 @@ function showShareableAttendanceLinks() {
     '<div class="box"><strong>' + esc(cfg.CLASS_TITLE) + '</strong> (' + esc(cfg.CLASS_ID) + ')<br>' +
     'Mode: ' + esc(cfg.CLASS_MODE) + ' · QR Mode: ' + esc(cfg.TOKEN_MODE) + '</div>' +
     (usedFallback
-      ? '<p style="margin:0 0 10px;color:#805600;font-size:12px;">On Workspace accounts (@cvsu.edu.ph), verify this matches <strong>Deploy &rarr; Manage deployments</strong> (Execute as: Me, Access: Anyone). You can override it via <code>Config &rarr; WEB_APP_URL</code>.</p>'
+      ? '<p style="margin:0 0 10px;color:#805600;font-size:12px;">On Workspace accounts (@cvsu.edu.ph), verify this matches <strong>Deploy &rarr; Manage deployments</strong> (Execute as: Me, Access: Anyone). You can override it via <code>Config &rarr; DEPLOYMENT_ID</code>.</p>'
       : '') +
     '<label>Student QR Pass App URL (installable offline):</label>' +
     '<input id="passUrl" readonly value="' + esc(passUrl) + '">' +
@@ -458,6 +465,7 @@ function getConfig_() {
     TOTP_PERIOD_SEC: DEFAULT_TOTP_PERIOD_SEC,
     MAX_OFFLINE_SYNC_DAYS: DEFAULT_MAX_OFFLINE_SYNC_DAYS,
     PORTAL_BASE_URL: DEFAULT_PORTAL_BASE_URL,
+    DEPLOYMENT_ID: "",
     WEB_APP_URL: "",
     USHER_PIN_HASH: props.getProperty("USHER_PIN_HASH") || "",
     USHER_PIN: props.getProperty("USHER_PIN") || "",
@@ -478,6 +486,7 @@ function getConfig_() {
       if (k === "TOTP_PERIOD_SEC") out.TOTP_PERIOD_SEC = Math.max(10, Math.min(300, Number(v) || DEFAULT_TOTP_PERIOD_SEC));
       if (k === "MAX_OFFLINE_SYNC_DAYS") out.MAX_OFFLINE_SYNC_DAYS = Math.max(1, Math.min(90, Number(v) || DEFAULT_MAX_OFFLINE_SYNC_DAYS));
       if (k === "PORTAL_BASE_URL") out.PORTAL_BASE_URL = v;
+      if (k === "DEPLOYMENT_ID") out.DEPLOYMENT_ID = extractDeploymentId_(v);
       if (k === "WEB_APP_URL") out.WEB_APP_URL = normalizeWebAppExecUrl_(v);
       if (k === "USHER_PIN" && !out.USHER_PIN) out.USHER_PIN = v;
       if (k === "SECRET_SALT" && !out.SECRET_SALT) out.SECRET_SALT = v;
