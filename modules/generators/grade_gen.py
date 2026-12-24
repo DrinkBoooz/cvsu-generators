@@ -147,6 +147,84 @@ class GradeGenerator:
         norm = re.sub(r'([a-zA-Z]+)(\d)', r'\1 \2', raw)
         return re.sub(r'\s+', ' ', norm).strip()
 
+    def _prune_grading_sheet_excess_rows(self, ws_gs: Any, active_count: int, max_capacity: int) -> None:
+        """
+        Remove unused trailing student rows on Grading Sheet so Summary of Distribution
+        and Nothing Follows align with the active roster, shifting merged ranges and
+        summary formulas cleanly.
+        """
+        if active_count >= max_capacity:
+            return
+
+        first_gs_row = 18
+        gs_rows = [
+            r for r in range(first_gs_row, ws_gs.max_row + 1)
+            if isinstance(ws_gs.cell(r, 2).value, str) and ws_gs.cell(r, 2).value.startswith("=Lecture!C")
+        ]
+        if len(gs_rows) != max_capacity:
+            return
+
+        keep_count = max(1, active_count)
+        last_gs_row = first_gs_row + keep_count - 1
+        excess_start = last_gs_row + 1
+        excess_count = max_capacity - keep_count
+        footer_orig_start = first_gs_row + max_capacity  # Row 58 ("Nothing Follows")
+
+        if excess_count <= 0:
+            return
+
+        # 1. Capture merged ranges and row heights before delete_rows (openpyxl does not shift them)
+        merged_to_shift = []
+        for rng in list(ws_gs.merged_cells.ranges):
+            if rng.max_row >= excess_start:
+                ws_gs.unmerge_cells(str(rng))
+                if rng.min_row >= footer_orig_start:
+                    merged_to_shift.append((rng.min_row, rng.min_col, rng.max_row, rng.max_col))
+
+        orig_heights = {}
+        for r in range(footer_orig_start, ws_gs.max_row + 1):
+            if r in ws_gs.row_dimensions and ws_gs.row_dimensions[r].height is not None:
+                orig_heights[r] = ws_gs.row_dimensions[r].height
+
+        # 2. Delete excess blank student rows
+        ws_gs.delete_rows(excess_start, excess_count)
+
+        # 3. Re-apply shifted merged ranges and row heights
+        for min_r, min_c, max_r, max_c in merged_to_shift:
+            ws_gs.merge_cells(
+                start_row=min_r - excess_count,
+                start_column=min_c,
+                end_row=max_r - excess_count,
+                end_column=max_c,
+            )
+
+        for orig_r, height in orig_heights.items():
+            ws_gs.row_dimensions[orig_r - excess_count].height = height
+
+        # 4. Update COUNTIF/COUNTIFS ranges and shift summary/footer formula row references
+        new_max_row = ws_gs.max_row
+        footer_new_start = footer_orig_start - excess_count
+        old_range_token = f"C{first_gs_row}:C{first_gs_row + max_capacity - 1}"
+        new_range_token = f"C{first_gs_row}:C{last_gs_row}"
+
+        def _shift_formula_refs(formula: str) -> str:
+            updated = formula.replace(old_range_token, new_range_token)
+
+            def _repl(match: re.Match) -> str:
+                col_part, row_str = match.group(1), match.group(2)
+                row_num = int(row_str)
+                if row_num >= footer_orig_start:
+                    return f"{col_part}{row_num - excess_count}"
+                return match.group(0)
+
+            return re.sub(r'(?<![!A-Za-z0-9_])(\$?[A-Z]{1,3}\$?)(\d+)', _repl, updated)
+
+        for r in range(footer_new_start, new_max_row + 1):
+            for c in range(1, ws_gs.max_column + 1):
+                val = ws_gs.cell(r, c).value
+                if isinstance(val, str) and val.startswith("="):
+                    ws_gs.cell(r, c).value = _shift_formula_refs(val)
+
     def generate(self, info: dict, students: list, output_path: str) -> bool:
         """
         Executes grade sheet generation purely driven by self.recipe.
@@ -278,7 +356,7 @@ class GradeGenerator:
                     ws.cell(row=row_num, column=name_col).value = None
                     ws.cell(row=row_num, column=id_col).value = None
 
-            # 4. Institutional College Banner (Grading Sheet)
+            # 4. Institutional College Banner & Excess Row Pruning (Grading Sheet)
             college_target = recipe.get_header_target("college")
             college_val = str(info.get("college") or "").strip() or "COLLEGE OF ENGINEERING AND INFORMATION TECHNOLOGY"
             if college_target:
@@ -288,6 +366,13 @@ class GradeGenerator:
                         wb[name_map[t_sheet.lower()]][t_cell] = sanitize_excel(college_val)
                 elif "grading sheet" in sheet_names:
                     wb[name_map["grading sheet"]][college_target] = sanitize_excel(college_val)
+
+            if "grading sheet" in name_map:
+                self._prune_grading_sheet_excess_rows(
+                    wb[name_map["grading sheet"]],
+                    len(cleaned_students),
+                    max_capacity,
+                )
 
             wb.save(tmp_path)
             wb.close()
