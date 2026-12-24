@@ -23,15 +23,36 @@ function createHarness(initialSheets, initialProps) {
   const cacheStore = {};
   let batchSetValuesCalls = 0;
 
+  let sheetIdSeq = 100;
+  const sheetIds = {};
+  let sharingAccess = 'PRIVATE';
+
   function makeSheet(name) {
+    if (!sheetIds[name]) sheetIds[name] = sheetIdSeq++;
     const rows = sheets[name];
     return {
       getName: () => name,
+      getSheetId: () => sheetIds[name],
       getLastRow: () => rows.length,
       getLastColumn: () => rows.reduce((m, r) => Math.max(m, r.length), 0),
       appendRow: (r) => { rows.push(r.slice()); },
+      clear: () => { rows.length = 0; },
+      deleteRows: (startRow, count) => { rows.splice(startRow - 1, count); },
       getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
       getRange: (row, col, numRows, numCols) => {
+        if (typeof row === 'string') {
+          return {
+            setBackground: function () { return this; },
+            setFontColor: function () { return this; },
+            setFontWeight: function () { return this; },
+            setFontSize: function () { return this; },
+            setVerticalAlignment: function () { return this; },
+            setNumberFormat: function () { return this; },
+            setDataValidation: function () { return this; },
+            merge: function () { return this; },
+            breakApart: function () { return this; },
+          };
+        }
         const rCount = numRows || 1;
         const cCount = numCols || 1;
         return {
@@ -65,21 +86,37 @@ function createHarness(initialSheets, initialProps) {
           setBackground: function () { return this; },
           setFontColor: function () { return this; },
           setFontWeight: function () { return this; },
+          setFontSize: function () { return this; },
+          setFontFamily: function () { return this; },
           setVerticalAlignment: function () { return this; },
+          setWrap: function () { return this; },
           setDataValidation: function () { return this; },
+          createFilter: function () { return this; },
+          merge: function () { return this; },
+          breakApart: function () { return this; },
+          applyRowBanding: () => ({
+            setHeaderRowColor: function () { return this; },
+            setFirstRowColor: function () { return this; },
+            setSecondRowColor: function () { return this; },
+          }),
         };
       },
       setTabColor: () => {},
       setFrozenRows: () => {},
       setRowHeight: () => {},
       setColumnWidth: () => {},
+      setConditionalFormatRules: () => {},
+      getFilter: () => null,
       getBandings: () => [],
+      getProtections: () => [],
+      protect: () => ({ setDescription: () => {}, setWarningOnly: () => {} }),
+      activate: () => {},
     };
   }
 
   let uuidSeq = 1;
   const ctx = {
-    console: { log: () => {}, error: () => {} },
+    console: { log: () => {}, error: () => {}, warn: () => {} },
     Date,
     Math,
     Number,
@@ -93,14 +130,34 @@ function createHarness(initialSheets, initialProps) {
     parseFloat,
     isNaN,
     SpreadsheetApp: {
+      ProtectionType: { SHEET: 'SHEET' },
       getActiveSpreadsheet: () => ({
+        getId: () => 'SYNTHETIC_SS_ID_001',
         getSheetByName: (name) => (sheets[name] ? makeSheet(name) : null),
         insertSheet: (name) => { sheets[name] = []; return makeSheet(name); },
+        deleteSheet: (sh) => { delete sheets[sh.getName()]; },
+        setActiveSheet: () => {},
+        moveActiveSheet: () => {},
+        getActiveSheet: () => (sheets['Overview Dashboard'] ? makeSheet('Overview Dashboard') : null),
+        toast: () => {},
       }),
       newDataValidation: () => ({
         requireValueInList: function () { return this; },
         setAllowInvalid: function () { return this; },
         build: () => ({}),
+      }),
+      newConditionalFormatRule: () => ({
+        whenTextEqualTo: function () { return this; },
+        setBackground: function () { return this; },
+        setFontColor: function () { return this; },
+        setRanges: function () { return this; },
+        build: () => ({}),
+      }),
+    },
+    DriveApp: {
+      getFileById: () => ({
+        getSharingAccess: () => sharingAccess,
+        makeCopy: (name) => ({ getId: () => 'BACKUP_ID_001', getName: () => name }),
       }),
     },
     PropertiesService: {
@@ -125,6 +182,7 @@ function createHarness(initialSheets, initialProps) {
     },
     Session: { getScriptTimeZone: () => 'Asia/Manila' },
     Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
       getUuid: () => {
         const hex = (uuidSeq++).toString(16).padStart(12, '0');
         return `00000000-0000-4000-8000-${hex}`;
@@ -133,6 +191,10 @@ function createHarness(initialSheets, initialProps) {
         const iso = d.toISOString();
         if (fmt === 'yyyy-MM-dd') return iso.slice(0, 10);
         return iso.slice(0, 19).replace('T', ' ');
+      },
+      computeDigest: (_alg, msg) => {
+        const buf = crypto.createHash('sha256').update(String(msg)).digest();
+        return Array.from(buf).map((b) => (b > 127 ? b - 256 : b));
       },
       computeHmacSha256Signature: (msg, key) => {
         const buf = crypto.createHmac('sha256', String(key)).update(String(msg)).digest();
@@ -163,6 +225,7 @@ function createHarness(initialSheets, initialProps) {
     sheets,
     propsStore,
     cacheStore,
+    setSharingAccess: (v) => { sharingAccess = v; },
     getBatchSetValuesCalls: () => batchSetValuesCalls,
     resetBatchCalls: () => { batchSetValuesCalls = 0; },
   };
@@ -216,7 +279,12 @@ function run() {
   const locked = h.callPost({ action: 'login', pin: '654321', usherName: 'Test' });
   assert.strictEqual(locked.ok, false);
   assert.strictEqual(locked.status, 'LOCKED');
-  delete h.cacheStore.ATT_PIN_FAILS;
+  // Cache eviction alone must NOT bypass durable PropertiesService lockout
+  delete h.cacheStore['AUTH_FAIL:ATT_PIN_FAILS'];
+  const stillLocked = h.callPost({ action: 'login', pin: '654321', usherName: 'Test' });
+  assert.strictEqual(stillLocked.ok, false);
+  assert.strictEqual(stillLocked.status, 'LOCKED');
+  delete h.propsStore.ATT_LOCK_ATT_PIN_FAILS;
 
   const login = h.callPost({ action: 'login', pin: '654321', usherName: 'Prof Test' });
   assert.strictEqual(login.ok, true);
@@ -322,9 +390,9 @@ function run() {
   assert.strictEqual(h.ctx.safeCell_('+1+1'), "'+1+1");
   assert.strictEqual(h.ctx.safeCell_('@SUM(A1:A2)'), "'@SUM(A1:A2)");
 
-  // A-BE-10: legacy plaintext USHER_PIN auto-migrated to salted HMAC USHER_PIN_HASH
+  // A-BE-10: legacy plaintext USHER_PIN auto-migrated to salted v3 PBKDF2-style HMAC
   assert.strictEqual(h.propsStore.USHER_PIN, undefined, 'Plaintext USHER_PIN must be deleted after migration');
-  assert.ok(/^H2:[0-9A-F]{64}$/.test(h.propsStore.USHER_PIN_HASH), 'USHER_PIN_HASH must use H2: salted SHA-256 HMAC');
+  assert.ok(/^v3:1000\$[0-9a-f]{32}\$[0-9a-f]{64}$/i.test(h.propsStore.USHER_PIN_HASH), 'USHER_PIN_HASH must use v3: salted KDF hash');
 
   // A-BE-11: Audit Log recorded failed logins, lockout, and successful login without leaking PIN
   const auditRows = h.sheets['Audit Log'];
@@ -390,7 +458,7 @@ function run() {
   // A-BE-15: doGet(?action=health), schemaHealth, APP_VERSION & navigateToSheet allowlist
   const healthOut = JSON.parse(h.ctx.doGet({ parameter: { action: 'health' } }).getContent());
   assert.strictEqual(healthOut.ok, true);
-  assert.strictEqual(healthOut.version, '1.1.0');
+  assert.strictEqual(healthOut.version, '1.2.0');
   assert.strictEqual(healthOut.schemaHealth.healthy, true);
   const pubGet = JSON.parse(h.ctx.doGet({ parameter: {} }).getContent());
   assert.strictEqual(pubGet.ok, true);
@@ -398,7 +466,57 @@ function run() {
   assert.strictEqual(pubGet.roster, undefined);
   assert.strictEqual(h.ctx.navigateToSheet('EvilTab').ok, false);
 
-  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-15 checks passed)');
+  // A-BE-16: 1-click applyAllSystemUpgrades() is fault-isolated, removes Sheet1, creates Dashboard/FAQ, and is idempotent
+  h.sheets.Sheet1 = [];
+  const upg1 = h.ctx.applyAllSystemUpgrades(undefined, { silent: true });
+  assert.strictEqual(upg1.ok, true, 'Expected applyAllSystemUpgrades to pass all steps');
+  assert.strictEqual(upg1.steps.length, 8);
+  assert.strictEqual(h.sheets.Sheet1, undefined, 'Empty Sheet1 should be removed');
+  assert.ok(h.sheets['Overview Dashboard'], 'Overview Dashboard must be created');
+  assert.ok(h.sheets['How to Use & FAQ'], 'How to Use & FAQ must be created');
+  assert.strictEqual(h.sheets.Roster.length, 5, 'Roster rows must be preserved');
+  const upg2 = h.ctx.applyAllSystemUpgrades(undefined, { silent: true });
+  assert.strictEqual(upg2.ok, true);
+  assert.strictEqual(upg2.generatedPin, '', 'Existing PIN hash must be preserved on re-run');
+
+  // A-BE-17: Tamper-evident Audit Log HMAC chain detects edits
+  const chainOk = h.ctx.verifyAuditLogChain_(h.ctx.SpreadsheetApp.getActiveSpreadsheet());
+  assert.strictEqual(chainOk.ok, true);
+  assert.ok(chainOk.checked >= 2);
+  const savedDetail = h.sheets['Audit Log'][1][4];
+  h.sheets['Audit Log'][1][4] = 'TAMPERED ' + savedDetail;
+  const chainBad = h.ctx.verifyAuditLogChain_(h.ctx.SpreadsheetApp.getActiveSpreadsheet());
+  assert.strictEqual(chainBad.ok, false);
+  h.sheets['Audit Log'][1][4] = savedDetail;
+
+  // A-BE-18: Session logout revokes issued token server-side
+  const logoutRes = h.callPost({ action: 'logout', sessionToken: token });
+  assert.strictEqual(logoutRes.ok, true);
+  const afterLogout = h.callPost({ action: 'snapshot', sessionToken: token });
+  assert.strictEqual(afterLogout.ok, false);
+  assert.strictEqual(afterLogout.status, 'UNAUTHORIZED');
+
+  // A-BE-19: Weak PIN blocklist, Portal Code, Sidebar stats, Config import, Diagnostics & DPO check
+  assert.strictEqual(h.ctx.isWeakPin_('123456'), true);
+  assert.strictEqual(h.ctx.isWeakPin_('111111'), true);
+  assert.strictEqual(h.ctx.isWeakPin_('482917'), false);
+  assert.ok(/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(h.ctx.computePortalShortCode_('AKfycbTESTDEPLOYMENTID1234567890')));
+  const sStats = h.ctx.getSidebarStats(h.ctx.SpreadsheetApp.getActiveSpreadsheet());
+  assert.strictEqual(sStats.ok, true);
+  assert.ok(sStats.sections >= 3 && sStats.roster >= 4);
+  const impCfg = h.ctx.importConfigBackupJson(JSON.stringify({ CLASS_TITLE: 'Updated Title', SECRET_SALT: 'IGNORED' }), h.ctx.SpreadsheetApp.getActiveSpreadsheet());
+  assert.strictEqual(impCfg.ok, true);
+  assert.strictEqual(impCfg.updated, 1, 'SECRET_SALT must never be imported from Config JSON');
+  const diag = h.ctx.runSystemDiagnostics(h.ctx.SpreadsheetApp.getActiveSpreadsheet(), { silent: true });
+  assert.strictEqual(diag.ok, true);
+  h.setSharingAccess('PRIVATE');
+  const dpoPass = h.ctx.runDpoComplianceCheck(h.ctx.SpreadsheetApp.getActiveSpreadsheet(), { silent: true });
+  assert.strictEqual(dpoPass.ok, true);
+  h.setSharingAccess('ANYONE_WITH_LINK');
+  const dpoFail = h.ctx.runDpoComplianceCheck(h.ctx.SpreadsheetApp.getActiveSpreadsheet(), { silent: true });
+  assert.strictEqual(dpoFail.ok, false, 'ANYONE_WITH_LINK sharing posture must fail DPO check');
+
+  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-19 checks passed)');
 }
 
 run();

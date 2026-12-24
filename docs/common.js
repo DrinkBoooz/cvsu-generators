@@ -9,6 +9,16 @@
   const DEPLOYMENT_ID_RE = /^AKfycb[A-Za-z0-9_-]{20,120}$/;
   const THEME_KEY = "cvsu_att_theme_v1";
 
+  function getScopedThemeKey() {
+    try {
+      const info = resolveApiUrl();
+      const scope = info && info.deploymentId ? info.deploymentId : "default";
+      return "cvsu_att:" + scope + ":theme";
+    } catch (e) {
+      return THEME_KEY;
+    }
+  }
+
   // Frame-busting guard matching Grade Consultation Portal
   try {
     if (window.top !== window.self) {
@@ -30,9 +40,10 @@
   }
 
   function initTheme() {
+    const scopedKey = getScopedThemeKey();
     let saved = "";
     try {
-      saved = localStorage.getItem(THEME_KEY) || "";
+      saved = localStorage.getItem(scopedKey) || localStorage.getItem(THEME_KEY) || "";
     } catch (e) {}
     const prefersDark =
       typeof window.matchMedia === "function" &&
@@ -46,7 +57,7 @@
         const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
         const next = current === "dark" ? "light" : "dark";
         try {
-          localStorage.setItem(THEME_KEY, next);
+          localStorage.setItem(scopedKey, next);
         } catch (e) {}
         applyTheme(next);
       });
