@@ -197,11 +197,12 @@ function makeBaseSheets(overrides) {
 }
 
 function run() {
-  // A-BE-01: ping returns metadata with zero secrets/roster
+  // A-BE-01: ping returns metadata + non-PII section list with zero secrets/roster
   const h = createHarness(makeBaseSheets());
   const ping = h.callPost({ action: 'ping' });
   assert.strictEqual(ping.ok, true);
   assert.strictEqual(ping.classId, 'CVSU-ALL-2026');
+  assert.deepStrictEqual(Array.from(ping.sections), ['BSCS 1-1', 'BSCS 1-2', 'BSCS 1-4']);
   assert.strictEqual(ping.roster, undefined);
   assert.strictEqual(ping.USHER_PIN, undefined);
 

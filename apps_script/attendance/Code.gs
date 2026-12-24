@@ -345,6 +345,7 @@ function doPost(e) {
     const action = String((body && body.action) || "").trim();
     if (action === "ping") {
       const cfg = getConfig_();
+      const secData = loadSectionsMap_(cfg, loadRosterEntries_().list);
       return jsonOut({
         ok: true,
         status: "OK",
@@ -352,6 +353,7 @@ function doPost(e) {
         classId: cfg.CLASS_ID,
         eventId: cfg.CLASS_ID,
         classMode: cfg.CLASS_MODE,
+        sections: secData.sections.map(function (s) { return s.section; }),
       });
     }
     if (action === "login") {
