@@ -138,13 +138,13 @@
     }
     if (!headerRow || !dayCols.length) return [];
 
-    // Find end row before bottom summary/signature block
+    // Find end row before bottom summary/signature block (VPAA-QF-11 Row 48: Subject | Course/Yr/Sec | Contact Hours)
     let endRow = maxRow;
     for (let r = headerRow + 1; r <= maxRow; r++) {
       const row = grid[r];
       if (!row) continue;
       const lineText = Object.values(row).join(" ").toUpperCase();
-      if (/\b(TOTAL\s+NO\.?\s+OF|PREPARED\s+BY|REVIEWED\s+BY|RECOMMENDING\s+APPROVAL|CLASS\s+SCHEDULE\s+SUMMARY)\b/.test(lineText)) {
+      if (/\b(COURSE\s*\/\s*YR\s*\/\s*SEC|CONTACT\s+HOURS|NUMBER\s+OF\s+STUDENTS|CONFORME|TOTAL\s+NO\.?\s+OF|PREPARED\s+BY|REVIEWED\s+BY|RECOMMENDING\s+APPROVAL|CLASS\s+SCHEDULE\s+SUMMARY)\b/.test(lineText)) {
         endRow = r - 1;
         break;
       }
@@ -153,6 +153,9 @@
     const secMap = {};
     const CRS_RE = /^([A-Z]{3,4}\s*\d{2,3}[A-Z]?)(?:\s*\((LEC|LAB)\))?$/i;
     const SEC_RE = /\b((?:BS)?(?:CS|IT|IS|CE|EE|CPE|IE|ME|ECE|BM|HR|TM)\s*\d-\d[A-Z]?)\b/i;
+    function canonSecKey(s) {
+      return String(s || "").toUpperCase().replace(/^BS(?=(?:CS|IT|IS|CE|EE|CPE|IE|ME|ECE|BM|HR|TM))/, "").replace(/[^A-Z0-9]/g, "");
+    }
 
     for (let ci = 0; ci < dayCols.length; ci++) {
       const col = dayCols[ci];
@@ -176,7 +179,7 @@
         const mSec = up.match(SEC_RE);
         if (mSec) {
           const sec = mSec[1].replace(/\s+/g, " ").trim();
-          const key = `${sec}|${cur.courseCode}`;
+          const key = `${canonSecKey(sec)}|${cur.courseCode.replace(/[^A-Z0-9]/g, "")}`;
           if (!secMap[key]) secMap[key] = { section: sec, courseCode: cur.courseCode, lec: false, lab: false };
           secMap[key].lec = secMap[key].lec || cur.lec;
           secMap[key].lab = secMap[key].lab || cur.lab;
