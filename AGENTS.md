@@ -2,16 +2,20 @@
 
 ## 0. Agent Governance & Rule Modification
 
-- **Controlled Artifact**: `AGENTS.md` defines the immutable operating rules for agents in this workspace.
-- **No Unauthorized Modifications**: Agents must NEVER modify `AGENTS.md`, `.agents/agents/`, `.agents/rules/`, `.agents/workflows/`, or any other agent-governance artifacts simply because they believe instructions could be improved.
+- **Controlled Artifact**: `AGENTS.md` defines the immutable meta-governance and operating rules for all agents in this workspace.
+- **Bifurcated Hierarchy Principle**:
+  - *Meta-Governance Authority (Priority 0)*: Directives in `AGENTS.md` governing agent behavior, PII/student-data privacy, commit formatting, branch permissions, and Clasp/deploy authorization are absolute and strictly override all other files.
+  - *Approved Plan vs. Baseline Separation*: An explicitly approved implementation plan governs target-state architecture, locked decisions, phase ordering, and acceptance criteria. Existing code, tests, templates, and live spreadsheets establish the current-state baseline and do not automatically override an approved migration target.
+- **No Unauthorized Modifications**: Agents must NEVER modify `AGENTS.md`, `.agents/agents/`, `.agents/rules/`, `.agents/workflows/`, or any other agent-governance artifacts simply because they believe instructions could be improved. Editing `AGENTS.md` requires explicit user authorization naming `AGENTS.md` directly.
 - **No Silent Updates**: Documentation audits, refactors, or implementation tasks must not silently alter agent governance.
-- **Reporting Issues**: If a task exposes a governance problem or contradiction, the agent must report it to the user rather than changing governance rules without explicit authorization.
+- **Reporting Issues & Non-Recursive Execution**: If a task exposes a governance problem or contradiction, report it to the user rather than changing governance rules unilaterally. Do not repeat a completed forensic audit merely because an approved plan intentionally differs from the current implementation; test failures trigger debugging and regression fixes rather than automatic replanning.
 
 ## Tests Location
 
 All test programs, test suites, test fixtures, and testing utilities must always be placed under the `tests/` directory:
 
-- Automated tests (`test_*.py`) belong in `tests/`.
+- Automated Python tests (`test_*.py`) belong in `tests/`.
+- Automated Grade Consultation Portal Node.js suites (`*.test.js`) and Playwright specs (`e2e/`) belong in `tests/grades/` (executed via `npm run test:grades`).
 - Regression, edge cases, diff, and verification scripts belong in `tests/`.
 - Do not place test scripts in the root directory.
 
@@ -21,8 +25,10 @@ All git commit messages must strictly follow the format:
 `<commit_number>: <description based on chat changes>`
 
 - **Format**: `<commit_number>: <description based on chat changes>`
-- **`<commit_number>`**: The sequential commit number for the repository (e.g. `git rev-list --count HEAD + 1`).
+- **`<commit_number>`**: The sequential commit number for the repository. In Windows PowerShell 5.1, use explicit integer casting and braced interpolation:
+  `$commitNum = [int](git rev-list --count HEAD) + 1; git commit -m "${commitNum}: <description>"`
 - **`<description based on chat changes>`**: Clear, descriptive summary of the modifications implemented during the chat/task.
+- **Pre-Commit Verification**: Run `pytest tests/ -k "not test_playwright"` for Python/desktop changes and `npm run test:grades` for Grade Consultation Portal (`apps_script/grades/`, `docs/grades/`, `scripts/grades/`) changes before committing on `dev`.
 - **Example**: `43: dynamically calculate progress bar total steps and update completion telemetry`
 
 ## Git Branching & Merging Rules
@@ -334,7 +340,7 @@ When instructed to add or create a new form generator from a `.docx` template:
 
 ## Classroom Attendance Google Apps Script Deployment Reference
 
-The reference/template deployment for **CvSU Classroom Attendance** (`apps_script/Code.gs`, paired with the GitHub Pages offline-first portal at `https://drinkboooz.github.io/cvsu-generators/`) is tracked below for maintenance and verification. Never hardcode this personal deployment URL into public application source code so other instructors remain isolated via their own `/copy` Google Sheet deployments.
+The reference/template deployment for **CvSU Classroom Attendance** (`apps_script/attendance/Code.gs`, paired with the GitHub Pages offline-first portal at `https://drinkboooz.github.io/cvsu-generators/`) is tracked below for maintenance and verification. Never hardcode this personal deployment URL into public application source code so other instructors remain isolated via their own `/copy` Google Sheet deployments.
 
 - **Account Used:** `danjoseph.ortega@cvsu.edu.ph`
 - **Google Sheet URL:** `https://docs.google.com/spreadsheets/d/1XcGWYL2bdj0aTmD-uaYZ7aQFwn8wbGdPMs3MSVkZI14/edit?gid=1639694686#gid=1639694686`
@@ -344,3 +350,57 @@ The reference/template deployment for **CvSU Classroom Attendance** (`apps_scrip
 - **Deployment Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI/exec`
 - **Instructor Phone Scanner Link:** `https://drinkboooz.github.io/cvsu-generators/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
 - **Student QR Pass Portal Link:** `https://drinkboooz.github.io/cvsu-generators/pass.html?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbypf0UxMHZcc8ZnceIpdMa7kdD5i-IjKBdENvnfpXfjnOXmB7CHHx7bDZ-B2k5K4QVI%2Fexec`
+
+## Privacy & Student Data Invariants (Mandatory — Repo-Wide)
+
+1. **Zero-PII Public Surface**:
+   - Public web portals (`docs/`, `docs/grades/`), Web App JSON/HTML responses (`apps_script/grades/05_WebAppEndpoints.js`, `06_AdminApi.js`), build artifacts, terminal logs, commit messages, and test fixtures must **NEVER** contain real student full names, student numbers/IDs, personal emails, phone numbers, PINs, signatures, or raw grading records.
+   - Public-facing showcase payloads must be anonymized/pseudonymized via `apps_script/grades/02_DataSanitizer.js` before leaving the instructor's private Google Sheet.
+2. **Strict Source-Data & Credential Boundary**:
+   - Never commit or push via Clasp: `SCHOOL FILES 2026/`, `SIGNED_OUTPUT/`, `.clasprc.json`, `apps_script/grades/.clasp.json`, `.env`, `.agents/live-test-credentials.md`, or generated student `.xlsx`/`.xls`/`.csv`/`.pdf`/`.docx` exports.
+   - Only blank institutional templates (`templates/`, `attendance/`, `test_templates/`) and clearly synthetic test fixtures (`tests/fixtures/`) may be tracked in Git.
+3. **Synthetic Test Data Only**:
+   - All tests in `tests/` and `tests/grades/` must use clearly synthetic placeholder records (e.g., `ANON-001`, `Section A`).
+4. **Live QA Credentials Guard**:
+   - If `.agents/live-test-credentials.md` is present locally for authorized QA, read it on demand only; never copy PINs into Git-tracked files, logs, commits, or screenshots, and never mutate non-test student records.
+
+## Grade Consultation Portal & Clasp Lifecycle (`apps_script/grades/` + `docs/grades/`)
+
+`CVSU GENERATORS` is the single canonical source of truth for the **CvSU Grade Consultation Portal** (`docs/grades/`, `apps_script/grades/`, `scripts/grades/`, `tests/grades/`).
+
+### 1. Anti-Fabrication & Safe Clasp Synchronization
+- Never guess or fabricate Spreadsheet IDs, Script IDs, Deployment IDs, column coordinates, sheet names, or OAuth scopes; inspect `apps_script/grades/00_Config.js`, `appsscript.json`, and authorized live sheet headers.
+- Never run `clasp pull` unconditionally (and never during read-only audits or active local `dev` work); check `git status` and compare local vs. remote diffs first.
+- `clasp push`, `clasp deploy -i <DEPLOYMENT_ID>`, and live spreadsheet mutations each require **explicit user authorization**.
+
+### 2. Modular Apps Script & `DriveApp` Scope Guard
+- Maintain modern V8 JavaScript across `apps_script/grades/00_Config.js`–`06_AdminApi.js` with clean JSDoc comments.
+- **Built-in `DriveApp` Scope Guard**: Keep `https://www.googleapis.com/auth/drive` in `apps_script/grades/appsscript.json` (never downgrade to `drive.file` while using `DriveApp`, as `createFolder`/`getFolderById`/`getFileById` fail with insufficient permissions under `drive.file`). After any `oauthScopes` change, run `Grade Portal -> Tools & Maintenance -> Reset & Re-Authorize Permissions` (`ScriptApp.invalidateAuth()`) followed by `Authorize Drive & Setup Folder`.
+- **Pre-Push Verification**:
+  1. `npm run syntax:grades` exits `0`.
+  2. `npm run test:grades` passes all 42 suites in `tests/grades/`.
+  3. `npm run build:css:grades` keeps `docs/grades/styles.css` in sync with `docs/grades/input.css`.
+  4. `clasp status` (run inside `apps_script/grades/`) tracks only `00_*.js`–`06_*.js` and `appsscript.json`.
+
+### 3. Google Sheets Schema, Integrity & Master Upgrades Standard
+- **Formulas & Bounded Ranges**: Prefer native spreadsheet formulas over custom script functions. Use bounded Excel-safe ranges (e.g., `'Grade Records'!$J$2:$J$3000`, `'Signature Approvals'!$H$2:$H$25000`) instead of open-ended `B:B` ranges. Wildcard formulas must never overlap.
+- **Numeric Grade Parity & Date-Coercion Guard**: Compute `Overview Dashboard` `Passed Students` / `Pass Rate` (`COUNTIFS` `>=1` and `<=3`) and `At-Risk` (`>3` + `INC`/`DRP`/`UW`) from official numeric Final Grade Col `J` (not text `Remarks`) to match Web Admin 100%. Always format `Attendance Schedule` date labels via `formatDateLabel_()` so Google Sheets `Date` coercion never leaks raw `Date.toString()`.
+- **Security & Concurrency**: Sanitize all user/imported strings with `safeCell_()` against formula injection (`=`, `+`, `-`, `@`); guard write routines with `LockService.getScriptLock()`; use batch `getValues()`/`setValues()` to stay well under the 6-minute execution limit.
+- **Master Upgrade Entry Point**: Maintain `applyAllSystemUpgrades()` in `apps_script/grades/03_SetupAndUpgrades.js` wired to `Grade Portal -> Setup / Update Workbook` with per-step `try/catch` fault isolation.
+
+### 4. Grade Consultation Reference Deployment (Maintenance Only — Never Hardcode in Public Code)
+- **Hosted Portal URL:** `https://drinkboooz.github.io/cvsu-generators/grades/` (`?id=<DEPLOYMENT_ID>` for Student, `&admin=1` for Instructor Admin)
+- **Apps Script Project ID:** `1InELJlDo9kpOVCD2aEW0TuDXJQ9h2B3NG4uXnNZ6i4DD75MwkE2v6oG8` (`GradeShowcase`, V8, `Asia/Singapore`)
+- **Deployment ID:** `AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg`
+- **Web App URL (`/exec`):** `https://script.google.com/macros/s/AKfycbyuyadzDD7nBlKZDlDmvFMUzGVFn6hhkRMZ0ycSmeKkNRzUaL5g4r-Sr7uC2KwzmtPmZg/exec`
+- **Google Spreadsheet ID:** `1atW3-wQBWjn3Qd_cAaWrCb0B0b20EPMA4pknkru4fIs` (11 canonical tabs: `Overview Dashboard`, `How to Use & FAQ`, `Settings`, `Student Registry`, `Grade Records`, `Attendance Schedule`, `Signature Approvals`, `Public Showcase`, `Feedback`, `Archive Summary`, `Audit Log`)
+
+## Human-Crafted Copy & Zero-AI-Telltale Standard (Mandatory — Repo-Wide)
+
+All user-facing text in the desktop app (`executable_test/`), web portals (`docs/`, `docs/grades/`), and Google Sheets (menus, headers, notes, toasts, modals, emails) must read like a clean, hand-built university tool:
+
+1. **No Decorative Emojis on UI Chrome or Sheet Menus**: Never prefix menus, buttons, badges, tab labels, headings, or alerts with decorative emojis (`⚡`, `🚀`, `🧪`, `🔑`, `🔐`, `🔄`, `📤`, `✨`, `🎓`, etc.). Use plain typography or minimal inline SVG icons.
+2. **No Internal Engineering or AI Jargon**: Never expose `PII-free`, `Zero-PII`, `Synthetic`, `Self-Service`, `Zero CLI`, `Verify Hash`, `Bounded rows`, `Projection`, `Slice N`, or `Phase N` in user-facing labels, notes, emails, or `docs/` comments. Use plain academic language (`Grade Portal`, `Class Standing`, `Student Code`, `Saved signatures`).
+3. **Concise Academic Copy**: Avoid em-dash (`—`) clutter in titles, headings, form labels, and email subjects; keep helper text to one concise sentence.
+4. **Clean View-Source & DevTools Surface**: Wrap all password/PIN inputs in `<form>` elements with proper `autocomplete` attributes (zero DevTools form warnings), and use specific loading verbs (`Signing in...`, `Saving...`, `Importing...`, `Generating...`) instead of generic `Working...`.
+5. **Official CvSU Grading Terminology**: Never display `"Transmuted"` or `"Transmutation"` in student or admin UI labels. Always use **`Average (%)`** for the computed percentage score (Col `T`) and **`Final Grade`** for the official CvSU grade equivalent (`1.00–5.00`, Col `V`).
