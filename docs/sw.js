@@ -1,4 +1,4 @@
-const CACHE_NAME = "cvsu-classroom-attendance-v7";
+const CACHE_NAME = "cvsu-classroom-attendance-v9";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
