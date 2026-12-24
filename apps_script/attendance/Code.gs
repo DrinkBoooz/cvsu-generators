@@ -125,12 +125,23 @@ function applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet) {
   } catch (e) {}
 }
 
+function normalizeWebAppExecUrl_(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  const m = s.match(/^https:\/\/script\.google\.com\/(?:a\/(?:macros\/[^/]+\/s|[^/]+\/macros\/s)|macros\/s)\/([A-Za-z0-9_-]+)\/exec$/);
+  if (m) return "https://script.google.com/macros/s/" + m[1] + "/exec";
+  return s;
+}
+
 function showShareableAttendanceLinks() {
   const cfg = getConfig_();
-  let webAppUrl = "";
-  try {
-    webAppUrl = ScriptApp.getService().getUrl() || "";
-  } catch (e) {}
+  let webAppUrl = cfg.WEB_APP_URL ? normalizeWebAppExecUrl_(cfg.WEB_APP_URL) : "";
+  let usedFallback = false;
+  if (!webAppUrl) {
+    try {
+      webAppUrl = normalizeWebAppExecUrl_(ScriptApp.getService().getUrl() || "");
+      usedFallback = true;
+    } catch (e) {}
+  }
   if (!webAppUrl) {
     SpreadsheetApp.getUi().alert("Deploy this script as a Web App first (Deploy -> New deployment -> Web app), then open this dialog again.");
     return;
@@ -157,6 +168,9 @@ function showShareableAttendanceLinks() {
     '</style></head><body>' +
     '<div class="box"><strong>' + esc(cfg.CLASS_TITLE) + '</strong> (' + esc(cfg.CLASS_ID) + ')<br>' +
     'Mode: ' + esc(cfg.CLASS_MODE) + ' · QR Mode: ' + esc(cfg.TOKEN_MODE) + '</div>' +
+    (usedFallback
+      ? '<p style="margin:0 0 10px;color:#805600;font-size:12px;">On Workspace accounts (@cvsu.edu.ph), verify this matches <strong>Deploy &rarr; Manage deployments</strong> (Execute as: Me, Access: Anyone). You can override it via <code>Config &rarr; WEB_APP_URL</code>.</p>'
+      : '') +
     '<label>Student QR Pass App URL (installable offline):</label>' +
     '<input id="passUrl" readonly value="' + esc(passUrl) + '">' +
     '<label>Instructor Scanner URL (installable offline):</label>' +
@@ -444,6 +458,7 @@ function getConfig_() {
     TOTP_PERIOD_SEC: DEFAULT_TOTP_PERIOD_SEC,
     MAX_OFFLINE_SYNC_DAYS: DEFAULT_MAX_OFFLINE_SYNC_DAYS,
     PORTAL_BASE_URL: DEFAULT_PORTAL_BASE_URL,
+    WEB_APP_URL: "",
     USHER_PIN_HASH: props.getProperty("USHER_PIN_HASH") || "",
     USHER_PIN: props.getProperty("USHER_PIN") || "",
     SECRET_SALT: props.getProperty("SECRET_SALT") || "",
@@ -463,6 +478,7 @@ function getConfig_() {
       if (k === "TOTP_PERIOD_SEC") out.TOTP_PERIOD_SEC = Math.max(10, Math.min(300, Number(v) || DEFAULT_TOTP_PERIOD_SEC));
       if (k === "MAX_OFFLINE_SYNC_DAYS") out.MAX_OFFLINE_SYNC_DAYS = Math.max(1, Math.min(90, Number(v) || DEFAULT_MAX_OFFLINE_SYNC_DAYS));
       if (k === "PORTAL_BASE_URL") out.PORTAL_BASE_URL = v;
+      if (k === "WEB_APP_URL") out.WEB_APP_URL = normalizeWebAppExecUrl_(v);
       if (k === "USHER_PIN" && !out.USHER_PIN) out.USHER_PIN = v;
       if (k === "SECRET_SALT" && !out.SECRET_SALT) out.SECRET_SALT = v;
     }

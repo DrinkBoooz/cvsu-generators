@@ -377,7 +377,17 @@ function run() {
   assert.strictEqual(impSheet.ok, true);
   assert.strictEqual(impSheet.added, 2);
 
-  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-13 checks passed)');
+  // A-BE-14: normalizeWebAppExecUrl_ strips Google Workspace /a/<domain>/ prefix cleanly
+  assert.strictEqual(
+    h.ctx.normalizeWebAppExecUrl_('https://script.google.com/a/cvsu.edu.ph/macros/s/AKfycbTEST123456/exec'),
+    'https://script.google.com/macros/s/AKfycbTEST123456/exec'
+  );
+  assert.strictEqual(
+    h.ctx.normalizeWebAppExecUrl_('https://script.google.com/a/macros/cvsu.edu.ph/s/AKfycbTEST123456/exec'),
+    'https://script.google.com/macros/s/AKfycbTEST123456/exec'
+  );
+
+  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-14 checks passed)');
 }
 
 run();
