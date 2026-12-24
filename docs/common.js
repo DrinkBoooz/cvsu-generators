@@ -6,6 +6,7 @@
 (function () {
   // Accepts standard (/macros/s/<id>/exec) and Google Workspace (/a/<domain>/macros/s/<id>/exec or /a/macros/<domain>/s/<id>/exec) Web App URLs
   const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/(?:a\/(?:macros\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/s|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/macros\/s)|macros\/s)\/[A-Za-z0-9_-]+\/exec$/;
+  const DEPLOYMENT_ID_RE = /^AKfycb[A-Za-z0-9_-]{20,120}$/;
   const THEME_KEY = "cvsu_att_theme_v1";
 
   function applyTheme(theme) {
@@ -45,6 +46,23 @@
 
   function resolveApiUrl() {
     const params = new URLSearchParams(window.location.search);
+    const fromId = (params.get("id") || "").trim();
+    if (fromId) {
+      if (!DEPLOYMENT_ID_RE.test(fromId)) {
+        return {
+          apiUrl: "",
+          deploymentId: "",
+          valid: false,
+          error: "This attendance link has an invalid Deployment ID. Ask your instructor for a fresh link.",
+        };
+      }
+      return {
+        apiUrl: `https://script.google.com/macros/s/${encodeURIComponent(fromId)}/exec`,
+        deploymentId: fromId,
+        valid: true,
+        error: "",
+      };
+    }
     const fromQuery = (params.get("api") || "").trim();
     const fromCfg =
       (window.CVSU_ATT_CONFIG && String(window.CVSU_ATT_CONFIG.DEFAULT_API_URL || "").trim()) || "";
@@ -52,6 +70,7 @@
     if (!chosen) {
       return {
         apiUrl: "",
+        deploymentId: "",
         valid: false,
         error: "No class link was provided. Open the attendance link shared from your instructor's class sheet.",
       };
@@ -59,11 +78,12 @@
     if (!GAS_EXEC_RE.test(chosen)) {
       return {
         apiUrl: "",
+        deploymentId: "",
         valid: false,
         error: "This attendance link is not a valid Google Apps Script deployment URL. Ask your instructor for a fresh link.",
       };
     }
-    return { apiUrl: chosen, valid: true, error: "" };
+    return { apiUrl: chosen, deploymentId: storageScopeKey(chosen), valid: true, error: "" };
   }
 
   function normalizeId(val) {

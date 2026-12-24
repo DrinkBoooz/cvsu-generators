@@ -67,6 +67,16 @@ test.describe('CvSU Attendance & QR Pass E2E Suite', () => {
     await page.goto('/pass.html?api=' + encodeURIComponent('https://script.google.com/a/cvsu.edu.ph/macros/s/AKfycbxTEST/dev'));
     await expect(page.locator('#passErrorBox')).toBeVisible();
     await expect(page.locator('#lookupBtn')).toBeDisabled();
+
+    // Unified ?id=<DEPLOYMENT_ID> format (matching Grade Consultation Portal) must be accepted
+    await page.goto('/pass.html?id=AKfycbxSYNTHETICATTENDANCE_ID_00000000001');
+    await expect(page.locator('#passErrorBox')).toBeHidden();
+    await expect(page.locator('#lookupBtn')).toBeEnabled();
+
+    // Invalid ?id= must stay blocked
+    await page.goto('/pass.html?id=INVALID_SHORT');
+    await expect(page.locator('#passErrorBox')).toBeVisible();
+    await expect(page.locator('#lookupBtn')).toBeDisabled();
   });
 
   test('A-UI-02/03/04: Student Pass rotating QR, Switch student clear, and ?api= multi-class isolation', async ({ page }) => {
