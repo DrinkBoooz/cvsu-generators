@@ -676,6 +676,98 @@
       refreshSnapshot();
     }
 
+    // Optional in-browser VPAA-QF-11 schedule (.xlsx) section importer
+    const schedInput = el("scheduleFileInput");
+    const schedSheetWrap = el("scheduleSheetWrap");
+    const schedSheetSel = el("scheduleSheetSelect");
+    const schedPreview = el("schedulePreview");
+    const schedSaveBtn = el("saveScheduleSectionsBtn");
+    let parsedScheduleSheets = [];
+    let pendingSections = [];
+
+    function renderSchedulePreview(sections) {
+      pendingSections = Array.isArray(sections) ? sections : [];
+      if (!schedPreview || !schedSaveBtn) return;
+      if (!pendingSections.length) {
+        schedPreview.textContent = "No class sections found on this tab. Try another tab or use the Sheets menu.";
+        schedPreview.classList.remove("d-none");
+        schedSaveBtn.classList.add("d-none");
+        return;
+      }
+      schedPreview.textContent =
+        `Found ${pendingSections.length} section(s): ` +
+        pendingSections.map((s) => `${s.section} (${s.courseCode || "Class"} · ${s.classMode})`).join(", ");
+      schedPreview.classList.remove("d-none");
+      schedSaveBtn.classList.remove("d-none");
+    }
+
+    if (schedInput && window.CvsuScheduleImport) {
+      schedInput.addEventListener("change", async () => {
+        const file = schedInput.files && schedInput.files[0];
+        if (!file) return;
+        schedPreview.textContent = "Reading schedule...";
+        schedPreview.classList.remove("d-none");
+        schedSaveBtn.classList.add("d-none");
+        try {
+          const buf = await file.arrayBuffer();
+          parsedScheduleSheets = await window.CvsuScheduleImport.readScheduleWorkbook(buf);
+          const withRows = parsedScheduleSheets.filter((s) => s.sections.length > 0);
+          if (!parsedScheduleSheets.length) {
+            renderSchedulePreview([]);
+            return;
+          }
+          schedSheetSel.innerHTML = "";
+          parsedScheduleSheets.forEach((s, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = `${s.name} (${s.sections.length})`;
+            schedSheetSel.appendChild(opt);
+          });
+          schedSheetWrap.classList.toggle("d-none", parsedScheduleSheets.length <= 1);
+          const pickIdx = withRows.length ? parsedScheduleSheets.indexOf(withRows[0]) : 0;
+          schedSheetSel.value = String(pickIdx);
+          renderSchedulePreview(parsedScheduleSheets[pickIdx].sections);
+        } catch (err) {
+          schedPreview.textContent = `Could not read .xlsx: ${err && err.message ? err.message : err}`;
+          schedPreview.classList.remove("d-none");
+        }
+      });
+      if (schedSheetSel) {
+        schedSheetSel.addEventListener("change", () => {
+          const s = parsedScheduleSheets[Number(schedSheetSel.value)];
+          renderSchedulePreview(s ? s.sections : []);
+        });
+      }
+      if (schedSaveBtn) {
+        schedSaveBtn.addEventListener("click", async () => {
+          if (!pendingSections.length || !sessionToken || !apiInfo.valid) return;
+          schedSaveBtn.disabled = true;
+          schedSaveBtn.textContent = "Saving...";
+          try {
+            const res = await postJson(apiInfo.apiUrl, {
+              action: "importSections",
+              sessionToken,
+              sections: pendingSections,
+            });
+            if (res && res.ok) {
+              defaultClassMode = normalizeClassMode(defaultClassMode);
+              populateSectionsUi(res.sections || [], res.sectionModes || {});
+              setFeedback(`Saved sections: added ${res.added}, updated ${res.updated}.`, "ok");
+              schedPreview.textContent = `Saved! Added ${res.added}, updated ${res.updated} section(s).`;
+              schedSaveBtn.classList.add("d-none");
+            } else {
+              schedPreview.textContent = (res && res.message) || "Failed to save sections.";
+            }
+          } catch (err) {
+            schedPreview.textContent = `Save failed: ${err && err.message ? err.message : err}`;
+          } finally {
+            schedSaveBtn.disabled = false;
+            schedSaveBtn.textContent = "Save sections to Sheet";
+          }
+        });
+      }
+    }
+
     setInterval(() => flushQueue(false), 5000);
     window.addEventListener("online", () => flushQueue(false));
   }

@@ -130,6 +130,20 @@
           <span id="undoLabel">Last queued scan</span>
           <button id="undoLastBtn" class="btn-compact" type="button">Undo</button>
         </div>
+
+        <details class="confirm-panel">
+          <summary class="sched-summary">Import sections from schedule (.xlsx)</summary>
+          <div class="stack-form sched-form">
+            <label for="scheduleFileInput">Select VPAA-QF-11 schedule workbook (.xlsx)</label>
+            <input id="scheduleFileInput" type="file" accept=".xlsx" />
+            <div id="scheduleSheetWrap" class="d-none">
+              <label for="scheduleSheetSelect">Schedule tab</label>
+              <select id="scheduleSheetSelect"></select>
+            </div>
+            <div id="schedulePreview" class="field-hint d-none"></div>
+            <button id="saveScheduleSectionsBtn" class="primary d-none" type="button">Save sections to Sheet</button>
+          </div>
+        </details>
       </section>
 
       <footer class="app-footer">
@@ -141,6 +155,7 @@
     <script src="vendor/html5-qrcode.min.js"></script>
     <script src="config.js"></script>
     <script src="common.js"></script>
+    <script src="schedule-import.js"></script>
     <script src="scanner.js"></script>
   </body>
 </html>

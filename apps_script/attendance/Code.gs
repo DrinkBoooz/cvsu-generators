@@ -27,6 +27,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("CvSU Attendance")
     .addItem("Setup / Style Tabs & Secrets", "setupClassroomSheet")
+    .addItem("Import Sections from Schedule", "showImportSectionsModal")
     .addItem("Get Shareable Attendance Links", "showShareableAttendanceLinks")
     .addItem("Backfill Student QR Tokens", "backfillRosterTokens")
     .addSeparator()
@@ -416,6 +417,9 @@ function doPost(e) {
     }
     if (action === "scanBatch") {
       return jsonOut(recordClassroomBatch_(body.sessionToken, body.scans));
+    }
+    if (action === "importSections") {
+      return jsonOut(importSectionsBatch_(body.sessionToken, body.sections));
     }
     if (action === "lookupPass") {
       return jsonOut(lookupStudentPass_(body.studentId, body.section, body.passPin, body.lastName));
@@ -1084,6 +1088,136 @@ function recordClassroomBatch_(sessionToken, scans) {
   }
 
   return { ok: true, status: "OK", processed: results.length, written: writtenNew, updated: updatedCount, results: results };
+}
+
+function upsertSectionsRows_(items, actor) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) {
+    return { ok: false, status: "BAD_REQUEST", message: "No valid sections provided." };
+  }
+  const cfg = getConfig_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let added = 0;
+  let updated = 0;
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let secSheet = ss.getSheetByName("Sections");
+    if (!secSheet) {
+      secSheet = ss.insertSheet("Sections");
+      secSheet.appendRow(["Section", "Course Code", "Mode"]);
+      secSheet.setFrozenRows(1);
+      secSheet.getRange(1, 1, 1, 3).setBackground("#1E633F").setFontColor("#FFFFFF").setFontWeight("bold");
+      secSheet.getRange("C2:C500").setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(VALID_CLASS_MODES, true).setAllowInvalid(false).build()
+      );
+    }
+    const lastRow = secSheet.getLastRow();
+    const existingRows = lastRow >= 2 ? secSheet.getRange(2, 1, lastRow - 1, 3).getValues() : [];
+    const idxBySec = {};
+    for (let i = 0; i < existingRows.length; i++) {
+      const k = normalizeId_(existingRows[i][0]);
+      if (k) idxBySec[k] = i;
+    }
+    const newRows = [];
+    const newIdx = {};
+    let dirty = false;
+    for (let j = 0; j < list.length; j++) {
+      const it = list[j] || {};
+      const secName = String(it.section || "").trim();
+      const normSec = normalizeId_(secName);
+      if (!normSec) continue;
+      const courseCode = String(it.courseCode || "").trim();
+      const mode = normalizeClassMode_(it.classMode || it.mode, cfg.CLASS_MODE);
+      const row = [safeCell_(secName), safeCell_(courseCode), mode];
+      if (Object.prototype.hasOwnProperty.call(idxBySec, normSec)) {
+        existingRows[idxBySec[normSec]] = row;
+        dirty = true;
+        updated++;
+      } else if (Object.prototype.hasOwnProperty.call(newIdx, normSec)) {
+        newRows[newIdx[normSec]] = row;
+      } else {
+        newIdx[normSec] = newRows.length;
+        newRows.push(row);
+        added++;
+      }
+    }
+    if (dirty && existingRows.length > 0) {
+      secSheet.getRange(2, 1, existingRows.length, 3).setValues(existingRows);
+    }
+    if (newRows.length > 0) {
+      const startRow = secSheet.getLastRow() + 1;
+      secSheet.getRange(startRow, 1, newRows.length, 3).setValues(newRows);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  appendAuditLog_("IMPORT_SECTIONS", "OK", actor || "Instructor", "Added " + added + ", updated " + updated + " section(s)");
+  return { ok: true, status: "OK", added: added, updated: updated };
+}
+
+function importSectionsBatch_(sessionToken, sections) {
+  const cfg = getConfig_();
+  const sess = verifySessionToken_(sessionToken, cfg);
+  if (!sess.ok) {
+    return { ok: false, status: "UNAUTHORIZED", message: "Session expired or invalid." };
+  }
+  const res = upsertSectionsRows_(sections, sess.label);
+  if (!res.ok) return res;
+  const rosterData = loadRosterEntries_();
+  const secData = loadSectionsMap_(cfg, rosterData.list);
+  return Object.assign(res, { sections: secData.sections, sectionModes: secData.sectionModes });
+}
+
+function importSectionsFromSheet(csvText) {
+  const lines = String(csvText || "").split(/\r?\n/);
+  const items = [];
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].trim();
+    if (!raw) continue;
+    const cols = raw.indexOf("\t") >= 0 ? raw.split("\t") : raw.split(",");
+    const sec = String(cols[0] || "").trim().replace(/^["']|["']$/g, "");
+    if (!sec || /^section$/i.test(sec)) continue;
+    const crs = String(cols[1] || "").trim().replace(/^["']|["']$/g, "");
+    const mode = String(cols[2] || "").trim().replace(/^["']|["']$/g, "");
+    items.push({ section: sec, courseCode: crs, classMode: mode });
+  }
+  return upsertSectionsRows_(items, "Sheet Menu");
+}
+
+function showImportSectionsModal() {
+  const html =
+    '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:"Segoe UI",system-ui,sans-serif;background:#F4F6F3;color:#1F2822;margin:0;padding:16px;font-size:13px;}' +
+    'p{margin:0 0 8px;color:#58635B;}' +
+    'textarea{width:100%;height:170px;box-sizing:border-box;padding:8px;border:1px solid #857F73;border-radius:6px;font-family:Consolas,monospace;font-size:12px;background:#FFFFFF;color:#1F2822;}' +
+    '.row{display:flex;gap:8px;margin-top:12px;align-items:center;}' +
+    'button{padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;border:1px solid #1E633F;background:#1E633F;color:#FFFFFF;}' +
+    'button:disabled{opacity:.6;cursor:not-allowed;}' +
+    '#msg{font-weight:600;color:#1E633F;font-size:12px;}' +
+    '</style></head><body>' +
+    '<p>Paste one section per line (<strong>Section, Course Code, Mode</strong> — CSV or tab-separated). Mode accepts <code>LECTURE_ONLY</code>, <code>LECTURE_LAB</code>, or <code>LAB_ONLY</code>.</p>' +
+    '<textarea id="ta" placeholder="BSCS 1-1, GNED 01, LECTURE_ONLY&#10;BSCS 1-2, ITEC 50L, LAB_ONLY&#10;BSCS 1-4, DCIT 21, LECTURE_LAB"></textarea>' +
+    '<div class="row"><button id="saveBtn">Import to Sections tab</button><span id="msg"></span></div>' +
+    '<script>' +
+    'var btn=document.getElementById("saveBtn"),msg=document.getElementById("msg");' +
+    'btn.onclick=function(){' +
+    '  var txt=document.getElementById("ta").value.trim();' +
+    '  if(!txt){msg.style.color="#A12D35";msg.textContent="Paste at least one row.";return;}' +
+    '  btn.disabled=true;msg.style.color="#1E633F";msg.textContent="Importing...";' +
+    '  google.script.run.withSuccessHandler(function(r){' +
+    '    btn.disabled=false;' +
+    '    if(r&&r.ok){msg.textContent="Added "+r.added+", updated "+r.updated+" section(s)!";}' +
+    '    else{msg.style.color="#A12D35";msg.textContent=(r&&r.message)||"Import failed.";}' +
+    '  }).withFailureHandler(function(e){' +
+    '    btn.disabled=false;msg.style.color="#A12D35";msg.textContent=String(e&&e.message||e);' +
+    '  }).importSectionsFromSheet(txt);' +
+    '};' +
+    '</script></body></html>';
+  SpreadsheetApp.getUi().showModalDialog(
+    HtmlService.createHtmlOutput(html).setWidth(560).setHeight(300),
+    "Import Sections from Schedule"
+  );
 }
 
 function lookupStudentPass_(studentId, section, passPin, lastName) {
