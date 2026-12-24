@@ -34,7 +34,7 @@ An end-to-end, privacy-first academic suite built specifically around Cavite Sta
   - **Student QR Pass Portal (`docs/pass.html`):** Students enter Student ID and section (plus optional personal PIN) to generate and cache an offline PNG QR pass on their phone.
   - **Instructor Phone Scanner (`docs/index.html`):** Offline-first mobile scanner (`P`/`A`/`L`/`E`, `LEC`/`LAB`, optional physical School ID verification) queuing scans locally and syncing to the instructor's `/exec` Apps Script endpoint.
   - **Desktop Sync & Export:** CvSU Gen Desktop exports roster CSVs for Google Sheets, fetches synced scans into a local SQLite ledger, and exports filled official `.docx` monthly attendance sheets.
-- **Planned Integration — Grade Consultation & Electronic Signature Portal (from `C:\Users\danjo\OneDrive\CVSU-GRADE-SHOWCASE`):**
+- **Grade Consultation & Electronic Signature Portal (`docs/grades/` + `apps_script/grades/`):**
   - **Student flow:** Open hosted GitHub Pages portal (`?id=<DEPLOYMENT_ID>`, installable PWA), sign in with Student Number + 6-digit PIN (or first-time sign-up / Forgot PIN OTP), save handwritten signature PNG, complete 1-click sign-all for eligible QF forms and active attendance dates, review grade breakdown, optionally print receipt, change PIN, or submit feedback. Shared-PC sign-out clears session state.
   - **Instructor web admin flow (`?id=<DEPLOYMENT_ID>&admin=1`):** Unlock with Admin Passcode to run 6 workflows (Import/Update Grades Only from generated `*_GRADING_SHEET.xlsx` folders, Section-Chunked browser `.docx` Stamper producing `SIGNED_OUTPUT.zip`, New Term Reset, Class Dates `ACTIVE`/`NO CLASS` toggles, Account Lookup & Reset, and Student Feedback triage) plus CSV progress export.
   - **Instructor Google Sheets flow:** 11 color-coded tabs (`Overview Dashboard`, `How to Use & FAQ`, `Settings`, `Navigation Sidebar`, `Get Shareable Portal Links`, etc.) per instructor copy.
@@ -43,7 +43,7 @@ An end-to-end, privacy-first academic suite built specifically around Cavite Sta
 ## Capabilities and Constraints
 
 - **Umbrella Suite & Module Structure:**
-  - Umbrella name: **CvSU Gen** / **CvSU Document Generator**, organized into three coordinated modules: **Document Generator** (desktop), **Classroom Attendance** (desktop ledger + GitHub Pages scanner/pass + Apps Script), and **Grade Consultation Portal** (planned integration from `CVSU-GRADE-SHOWCASE`: GitHub Pages student/admin portal + Google Sheets/Drive/Apps Script).
+  - Umbrella name: **CvSU Gen** / **CvSU Document Generator**, organized into three coordinated modules hosted in this repository as the single source of truth: **Document Generator** (desktop), **Classroom Attendance** (desktop ledger + GitHub Pages scanner/pass + `apps_script/attendance/`), and **Grade Consultation Portal** (`docs/grades/` + `apps_script/grades/` + `tests/grades/` + Desktop Stage 6 companion).
 - **Document & Template Integrity Invariants:**
   - Strict separation of responsibilities: **Inspector determines where; Generator determines what; Validator determines whether the where is safe.**
   - Zero hardcoded cell coordinates in production generators; fail closed on ambiguous or out-of-bounds physical geometry (`AmbiguousTemplateError` / `TemplateError`).
@@ -63,7 +63,7 @@ An end-to-end, privacy-first academic suite built specifically around Cavite Sta
   - Always use **`Average (%)`** (percentage score) and **`Final Grade`** (`1.00–5.00` CvSU equivalent). Never display `"Transmuted"` or `"Transmutation"` in student, instructor, or admin UI labels.
   - Use plain academic labels (`Grade Portal`, `Class Standing`, `Student Code`, `Saved signatures`).
 - **Explicitly Planned / Undecided Items:**
-  - **Future integration of `CVSU-GRADE-SHOWCASE`:** Source code currently resides in `C:\Users\danjo\OneDrive\CVSU-GRADE-SHOWCASE` and has not yet been merged into `CVSU GENERATORS`. Exact URL routing/path layout under `docs/` and Apps Script folder layout (`apps_script/`) for hosting both Classroom Attendance and Grade Consultation together remain to be finalized during integration.
+  - **Legacy repo retirement (`CVSU-GRADE-SHOWCASE`):** All Grade Consultation source code, portal assets, and 42 Node test suites now live authoritatively in `CVSU GENERATORS`. The legacy `CVSU-GRADE-SHOWCASE` repository remains untouched for parallel-run verification and will be archived (with optional `?id=...` redirect) once `https://drinkboooz.github.io/cvsu-generators/grades/` is verified live.
   - **Institutional QMS concurrence:** Formal written concurrence from CEIT / CvSU QMS Office on whether authenticated electronic signatures replace wet-ink signatures across every specific QF form type remains an external institutional policy decision.
 
 ## Brand Commitments
@@ -77,7 +77,7 @@ An end-to-end, privacy-first academic suite built specifically around Cavite Sta
 
 - **Desktop Application & Core Engine:** `executable_test/ui.html` (`Release v1.2.0`), `executable_test/main.py`, `executable_test/file_version_info.txt`, `executable_test/CvSU Gen.spec`, `executable_test/build.bat`, `modules/` (`common/`, `models/`, `parsers/`, `generators/`, `services/`), `templates/`, and `attendance/template_attendance.docx`.
 - **Classroom Attendance Web Portal & Backend:** `docs/` (`index.html`, `pass.html`, `scanner.js`, `pass.js`, `common.js`, `config.js`, `styles.css`, `sw.js`, `vendor/`) and `apps_script/` (`Code.gs`, `appsscript.json`, `SETUP_GUIDE.md`).
-- **Companion Source Repo Pending Integration:** `C:\Users\danjo\OneDrive\CVSU-GRADE-SHOWCASE` (`PRODUCT.md`, `README.md`, `handoff.md`, `docs/`, `00_Config.js`–`06_AdminApi.js`, `appsscript.json`, `tests/`).
+- **Grade Consultation Portal & Backend (Single Source of Truth):** `docs/grades/` (`index.html`, `styles.css`, `input.css`, `ooxml-browser.js`, `manifest.json`, `sw.js`, `js/`), `apps_script/grades/` (`00_Config.js`–`06_AdminApi.js`, `appsscript.json`), `scripts/grades/`, and `tests/grades/` (42 Node test suites + Playwright E2E specs). Legacy sibling repo `C:\Users\danjo\OneDrive\CVSU-GRADE-SHOWCASE` is retained read-only for parallel-run transition only.
 - **Automated Test Suites & Documentation:** `tests/` (pytest + Playwright suites using synthetic fixtures), `README.md`, `AGENTS.md`, and companion Obsidian vault at `C:\Users\danjo\OneDrive\cvsu-generator_documentation`.
 - **Absences not to fabricate:** Never fabricate or copy real student names, IDs, emails, grades, signatures, personal deployment URLs, or code-signing certificate credentials into documentation, fixtures, or demos.
 
