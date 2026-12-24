@@ -10,7 +10,7 @@
   "dependencies": {
     "playwright": "^1.63.0",
     "playwright-core": "^1.63.0",
-    "undici-types": "^6.21.0"
+    "undici-types": "^8.14.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
