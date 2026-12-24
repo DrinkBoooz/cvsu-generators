@@ -1,6 +1,7 @@
 {
   "name": "cvsu-generators",
   "version": "1.0.0",
+  "gradePortalVersion": "2.10.0",
   "description": "[![Release](https://img.shields.io/badge/version-v2.0%20Beta-blue.svg)](file:///c:/Users/danjo/OneDrive/CVSU%20GENERATORS/executable/ui.html)\r [![Tests](<https://img.shields.io/badge/tests-153%20passed%20(100%25)-brightgreen.svg>)](file:///c:/Users/danjo/OneDrive/CVSU%20GENERATORS/tests)\r [![Platform](<https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20(x64)-lightgrey.svg>)](file:///c:/Users/danjo/OneDrive/CVSU%20GENERATORS/executable)\r [![License](https://img.shields.io/badge/copyright-%C2%A9%202026%20Dan%20Joseph%20Ortega-purple.svg)](file:///c:/Users/danjo/OneDrive/CVSU%20GENERATORS/executable/file_version_info.txt)\r [![Authenticode](<https://img.shields.io/badge/Authenticode-Digitally%20Signed%20(DigiCert%20RFC%203161)-success.svg>)](file:///c:/Users/danjo/OneDrive/CVSU%20GENERATORS/executable/sign_exe.ps1)",
   "main": "index.js",
   "directories": {
@@ -12,10 +13,17 @@
     "undici-types": "^6.21.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5",
     "@types/node": "^26.6.1"
   },
-  "scripts": {},
+  "scripts": {
+    "build:css:grades": "tailwindcss -i docs/grades/input.css -o docs/grades/styles.css --minify",
+    "syntax:grades": "node -e \"const fs=require('fs'),cp=require('child_process'); const gas=fs.readdirSync('apps_script/grades').filter(f=>/^\\d{2}_[A-Za-z0-9_]+\\.js$/.test(f)).sort().map(f=>'apps_script/grades/'+f); if(!gas.length) process.exit(1); for(const f of gas){ cp.execFileSync(process.execPath,['-c',f],{stdio:'inherit'}); } const fe=['docs/grades/ooxml-browser.js','docs/grades/sw.js'].concat(fs.readdirSync('docs/grades/js').filter(f=>f.endsWith('.js')).map(f=>'docs/grades/js/'+f)).concat(fs.readdirSync('scripts/grades').filter(f=>f.endsWith('.js')).map(f=>'scripts/grades/'+f)); for(const f of fe){ cp.execFileSync(process.execPath,['-c',f],{stdio:'inherit'}); } console.log('Syntax OK:', gas.concat(fe).length, 'files');\"",
+    "test:grades": "node -e \"const fs=require('fs'),cp=require('child_process'); cp.execSync('npm run syntax:grades',{stdio:'inherit'}); const files=fs.readdirSync('tests/grades').filter(f=>f.endsWith('.test.js')).sort((a,b)=>{if(a==='backbone.test.js')return -1;if(b==='backbone.test.js')return 1;const na=parseInt((a.match(/^slice(\\d+)/)||[])[1]||999,10),nb=parseInt((b.match(/^slice(\\d+)/)||[])[1]||999,10);return na-nb||a.localeCompare(b);}); for(const f of files){ cp.execFileSync(process.execPath,['tests/grades/'+f],{stdio:'inherit'}); } console.log('All', files.length, 'Grade Portal Node test suites passed!');\""
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/DrinkBoooz/cvsu-generators.git"

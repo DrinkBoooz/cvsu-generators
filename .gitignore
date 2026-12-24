@@ -51,3 +51,6 @@ node_modules/
 # Gemini Bridge local clone
 gemini-bridge/
 .env
+
+# Grade Portal local clasp credentials (instructor-specific)
+apps_script/grades/.clasp.json

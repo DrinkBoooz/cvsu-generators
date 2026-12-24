@@ -1,0 +1,28 @@
+{
+  "name": "CvSU Grade Consultation Portal",
+  "short_name": "CvSU Grades",
+  "description": "CvSU CEIT Grade Consultation Portal for class standings, personal grade breakdowns, and CEIT form signing.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#064e3b",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23064E3B'/%3E%3Ctext x='96' y='126' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='96' fill='%23FBBF24'%3EC%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

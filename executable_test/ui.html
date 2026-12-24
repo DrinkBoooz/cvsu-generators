@@ -2760,6 +2760,108 @@
 
           </div>
 
+          <!-- Grade Consultation Portal Companion (docs/grades/) -->
+
+          <details id="gradePortalCompanionPanel" class="grade-portal-companion">
+
+            <summary class="grade-portal-summary">
+
+              <span>Grade Consultation Portal &amp; E-Signature Handoff</span>
+
+              <span class="grade-portal-summary-hint">Generate student &amp; admin links</span>
+
+            </summary>
+
+            <div class="grade-portal-body">
+
+              <p class="grade-portal-desc">
+
+                Connect your own Grade Consultation Google Sheet deployment to import generated grading sheets, collect student electronic signatures, and stamp official CEIT forms from the browser.
+
+              </p>
+
+              <div class="grade-portal-row">
+
+                <label for="gradePortalDeployInput" class="grade-portal-label">Deployment ID or /exec URL</label>
+
+                <input
+
+                  type="text"
+
+                  id="gradePortalDeployInput"
+
+                  class="grade-portal-input selectable"
+
+                  placeholder="Paste Deployment ID (AKfycb...) or full /exec URL"
+
+                  autocomplete="off"
+
+                />
+
+                <button type="button" class="btn-primary-compact" onclick="refreshGradePortalLinks(false)">
+
+                  Generate links
+
+                </button>
+
+              </div>
+
+              <div class="grade-portal-row">
+
+                <label for="gradePortalBaseUrlInput" class="grade-portal-label">Portal Base URL</label>
+
+                <input
+
+                  type="url"
+
+                  id="gradePortalBaseUrlInput"
+
+                  class="grade-portal-input selectable"
+
+                  value="https://drinkboooz.github.io/cvsu-generators/grades/"
+
+                />
+
+              </div>
+
+              <p id="gradePortalStatusMsg" class="grade-portal-status" role="status" aria-live="polite">
+
+                Paste your Grade Portal Deployment ID or /exec URL to generate shareable links.
+
+              </p>
+
+              <div id="gradePortalLinksBox" class="grade-portal-links d-none">
+
+                <div class="grade-portal-row">
+
+                  <label for="gradePortalStudentLinkOut" class="grade-portal-label">Student Portal</label>
+
+                  <input type="text" id="gradePortalStudentLinkOut" class="grade-portal-input selectable" readonly />
+
+                  <button type="button" class="nav-btn" onclick="copyGradePortalLink('gradePortalStudentLinkOut', 'Student Grade Portal link')">Copy</button>
+
+                  <button type="button" class="nav-btn" onclick="openGradePortalLink('gradePortalStudentLinkOut')">Open</button>
+
+                </div>
+
+                <div class="grade-portal-row">
+
+                  <label for="gradePortalAdminLinkOut" class="grade-portal-label">Instructor Admin</label>
+
+                  <input type="text" id="gradePortalAdminLinkOut" class="grade-portal-input selectable" readonly />
+
+                  <button type="button" class="nav-btn" onclick="copyGradePortalLink('gradePortalAdminLinkOut', 'Instructor Admin link')">Copy</button>
+
+                  <button type="button" class="nav-btn" onclick="openGradePortalLink('gradePortalAdminLinkOut')">Open</button>
+
+                </div>
+
+              </div>
+
+            </div>
+
+          </details>
+
 
 
           <!-- Stage 6 Contextual Footer -->
@@ -9945,6 +10047,8 @@
     <script src="js/workspaces.js"></script>
 
     <script src="js/attendance_editor.js"></script>
+
+    <script src="js/grade_portal.js"></script>
 
     <script src="js/app.js"></script>
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "cvsu-classroom-attendance-v1";
+const CACHE_NAME = "cvsu-classroom-attendance-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -26,7 +26,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("cvsu-classroom-attendance-") && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -37,6 +41,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Never intercept Grade Consultation Portal subpath; docs/grades/sw.js owns /grades/
+  if (url.pathname.includes("/grades/")) return;
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
