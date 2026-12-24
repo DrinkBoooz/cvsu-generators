@@ -9,6 +9,15 @@
   const DEPLOYMENT_ID_RE = /^AKfycb[A-Za-z0-9_-]{20,120}$/;
   const THEME_KEY = "cvsu_att_theme_v1";
 
+  // Frame-busting guard matching Grade Consultation Portal
+  try {
+    if (window.top !== window.self) {
+      document.addEventListener("DOMContentLoaded", function () {
+        document.body.textContent = "Embedding this portal inside a frame is disabled for security.";
+      });
+    }
+  } catch (e) {}
+
   function applyTheme(theme) {
     const resolved = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", resolved);
@@ -102,23 +111,54 @@
     return m ? m[1] : "default";
   }
 
+  function sleepWithJitter(baseMs) {
+    const jitter = Math.floor(Math.random() * 500);
+    return new Promise((resolve) => setTimeout(resolve, baseMs + jitter));
+  }
+
   async function postJson(apiUrl, payload, timeoutMs) {
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 20000) : null;
-    try {
-      const resp = await fetch(apiUrl, {
-        method: "POST",
-        credentials: "omit",
-        redirect: "follow",
-        headers: { "Content-Type": "text/plain; charset=utf-8" },
-        body: JSON.stringify(payload),
-        signal: ctrl ? ctrl.signal : undefined,
-      });
-      const text = await resp.text();
-      return JSON.parse(text);
-    } finally {
-      if (timer) clearTimeout(timer);
+    const delays = [800, 1800, 3500];
+    let lastErr = null;
+    const bodyStr = JSON.stringify(payload || {});
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 25000) : null;
+      try {
+        const resp = await fetch(apiUrl, {
+          method: "POST",
+          credentials: "omit",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          body: bodyStr,
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        if (resp.status === 429 || resp.status === 502 || resp.status === 503 || resp.status === 504) {
+          throw Object.assign(new Error("HTTP " + resp.status), { isOverload: true });
+        }
+        const text = await resp.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (parseErr) {
+          throw Object.assign(new Error("Server busy. Retrying..."), { isOverload: true });
+        }
+        if (data && data.retryable && attempt < delays.length) {
+          await sleepWithJitter(delays[attempt]);
+          continue;
+        }
+        return data;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < delays.length && err && err.isOverload) {
+          await sleepWithJitter(delays[attempt]);
+          continue;
+        }
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
+    throw lastErr || new Error("Unable to reach server.");
   }
 
   function registerServiceWorker() {
