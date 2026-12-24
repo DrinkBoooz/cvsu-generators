@@ -107,6 +107,7 @@ function createHarness(initialSheets, initialProps) {
       getScriptProperties: () => ({
         getProperty: (k) => (Object.prototype.hasOwnProperty.call(propsStore, k) ? propsStore[k] : null),
         setProperty: (k, v) => { propsStore[k] = String(v); },
+        deleteProperty: (k) => { delete propsStore[k]; },
       }),
     },
     CacheService: {
@@ -321,7 +322,41 @@ function run() {
   assert.strictEqual(h.ctx.safeCell_('+1+1'), "'+1+1");
   assert.strictEqual(h.ctx.safeCell_('@SUM(A1:A2)'), "'@SUM(A1:A2)");
 
-  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-09 checks passed)');
+  // A-BE-10: legacy plaintext USHER_PIN auto-migrated to salted HMAC USHER_PIN_HASH
+  assert.strictEqual(h.propsStore.USHER_PIN, undefined, 'Plaintext USHER_PIN must be deleted after migration');
+  assert.ok(/^H2:[0-9A-F]{64}$/.test(h.propsStore.USHER_PIN_HASH), 'USHER_PIN_HASH must use H2: salted SHA-256 HMAC');
+
+  // A-BE-11: Audit Log recorded failed logins, lockout, and successful login without leaking PIN
+  const auditRows = h.sheets['Audit Log'];
+  assert.ok(auditRows && auditRows.length >= 2, 'Audit Log tab must record auth events');
+  assert.ok(!JSON.stringify(auditRows).includes('654321'), 'Audit Log must never leak plaintext PIN');
+
+  // A-BE-12: Duplicate attendance scan upserts instead of appending duplicate rows
+  const beforeLen = h.sheets['Attendance Log'].length;
+  const dupRes = h.callPost({
+    action: 'scan',
+    sessionToken: token,
+    payload: '2026-00002',
+    manualMode: true,
+    sessionDate: '2026-12-24',
+    sessionType: 'LAB',
+    mark: 'P',
+  });
+  // scan uses manualScan action for ID-only manual input
+  const dupManual = h.callPost({
+    action: 'manualScan',
+    sessionToken: token,
+    studentId: '2026-00002',
+    sessionDate: '2026-12-24',
+    sessionType: 'LAB',
+    mark: 'P',
+  });
+  assert.strictEqual(dupManual.ok, true);
+  assert.strictEqual(dupManual.updated, true, 'Duplicate scan on same Date+Type+ID+Section must update existing row');
+  assert.strictEqual(h.sheets['Attendance Log'].length, beforeLen, 'Attendance Log row count must not grow on upsert');
+  void dupRes;
+
+  console.log('PASS: tests/attendance/code-gs.test.js (all A-BE-01..A-BE-12 checks passed)');
 }
 
 run();

@@ -8,6 +8,7 @@
   const QUEUE_KEY = `cvsu_cls_queue_v2:${scope}`;
   const ROSTER_KEY = `cvsu_cls_roster_v2:${scope}`;
   const SECTIONS_KEY = `cvsu_cls_sections_v2:${scope}`;
+  const REJECTED_KEY = `cvsu_cls_rejected_v2:${scope}`;
 
   let sessionToken = "";
   let defaultClassMode = "LECTURE_LAB";
@@ -78,6 +79,7 @@
 
   function saveQueue() {
     try { localStorage.setItem(QUEUE_KEY, JSON.stringify(scanQueue)); } catch (e) {}
+    try { localStorage.setItem(REJECTED_KEY, JSON.stringify(rejectedQueue)); } catch (e) {}
     updateSyncBadge();
   }
 
@@ -88,6 +90,13 @@
       if (!Array.isArray(scanQueue)) scanQueue = [];
     } catch (e) {
       scanQueue = [];
+    }
+    try {
+      const rawRej = localStorage.getItem(REJECTED_KEY);
+      rejectedQueue = rawRej ? JSON.parse(rawRej) : [];
+      if (!Array.isArray(rejectedQueue)) rejectedQueue = [];
+    } catch (e) {
+      rejectedQueue = [];
     }
     updateSyncBadge();
   }

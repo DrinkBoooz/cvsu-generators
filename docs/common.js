@@ -102,7 +102,8 @@
   }
 
   function registerServiceWorker() {
-    if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+    const isLocal = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+    if ("serviceWorker" in navigator && (window.location.protocol === "https:" || isLocal)) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   }

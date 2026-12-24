@@ -182,10 +182,17 @@ function setupClassroomSheet() {
   if (!props.getProperty("SECRET_SALT")) {
     props.setProperty("SECRET_SALT", generateRandomHex_(32));
   }
+  const salt = props.getProperty("SECRET_SALT");
   let generatedPin = "";
-  if (!props.getProperty("USHER_PIN")) {
-    generatedPin = generateRandomDigits_(6);
-    props.setProperty("USHER_PIN", generatedPin);
+  if (!props.getProperty("USHER_PIN_HASH")) {
+    const legacyPin = props.getProperty("USHER_PIN") || "";
+    if (legacyPin) {
+      props.setProperty("USHER_PIN_HASH", hashUsherPin_(legacyPin, salt));
+      if (typeof props.deleteProperty === "function") props.deleteProperty("USHER_PIN");
+    } else {
+      generatedPin = generateRandomDigits_(6);
+      props.setProperty("USHER_PIN_HASH", hashUsherPin_(generatedPin, salt));
+    }
   }
 
   // Config tab
@@ -246,8 +253,20 @@ function setupClassroomSheet() {
     ]);
   }
 
+  // Audit Log tab (tracks PIN rotation, lockouts, clear logs, and failed logins — zero secrets)
+  let auditSheet = ss.getSheetByName("Audit Log");
+  if (!auditSheet) {
+    auditSheet = ss.insertSheet("Audit Log");
+  }
+  if (auditSheet.getLastRow() === 0) {
+    auditSheet.appendRow(["Timestamp", "Action", "Status", "Actor", "Detail"]);
+    auditSheet.setFrozenRows(1);
+    auditSheet.getRange(1, 1, 1, 5).setBackground("#1E633F").setFontColor("#FFFFFF").setFontWeight("bold");
+  }
+
   applyAttendanceSheetTheme_(ss, cfgSheet, rosterSheet, logSheet);
   backfillRosterTokens();
+  appendAuditLog_("SETUP", "OK", "Instructor", generatedPin ? "Initialized sheet and generated PIN hash" : "Refreshed styling and tabs");
   try {
     const msg = generatedPin
       ? "Setup complete! Your generated Instructor PIN is: " + generatedPin + "\n\nSave it now or change it via CvSU Attendance -> Set / Rotate Instructor PIN."
@@ -265,8 +284,15 @@ function promptChangeInstructorPin() {
     ui.alert("PIN must be 6 to 12 digits.");
     return;
   }
-  PropertiesService.getScriptProperties().setProperty("USHER_PIN", pin);
-  ui.alert("Instructor PIN updated in private ScriptProperties.");
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty("SECRET_SALT")) {
+    props.setProperty("SECRET_SALT", generateRandomHex_(32));
+  }
+  const salt = props.getProperty("SECRET_SALT");
+  props.setProperty("USHER_PIN_HASH", hashUsherPin_(pin, salt));
+  if (typeof props.deleteProperty === "function") props.deleteProperty("USHER_PIN");
+  appendAuditLog_("PIN_ROTATED", "OK", "Instructor", "Updated hashed Instructor PIN in private storage");
+  ui.alert("Instructor PIN updated securely (hashed) in private ScriptProperties.");
 }
 
 function migrateSecretsToPrivate() {
@@ -292,7 +318,9 @@ function clearAttendanceLogKeepRoster() {
   if (String(resp.getResponseText() || "").trim() !== "CLEAR LOGS") return;
   const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
   if (logSheet && logSheet.getLastRow() > 1) {
-    logSheet.deleteRows(2, logSheet.getLastRow() - 1);
+    const count = logSheet.getLastRow() - 1;
+    logSheet.deleteRows(2, count);
+    appendAuditLog_("CLEAR_LOGS", "OK", "Instructor", "Cleared " + count + " Attendance Log rows");
   }
 }
 
@@ -412,6 +440,7 @@ function getConfig_() {
     TOTP_PERIOD_SEC: DEFAULT_TOTP_PERIOD_SEC,
     MAX_OFFLINE_SYNC_DAYS: DEFAULT_MAX_OFFLINE_SYNC_DAYS,
     PORTAL_BASE_URL: DEFAULT_PORTAL_BASE_URL,
+    USHER_PIN_HASH: props.getProperty("USHER_PIN_HASH") || "",
     USHER_PIN: props.getProperty("USHER_PIN") || "",
     SECRET_SALT: props.getProperty("SECRET_SALT") || "",
   };
@@ -437,6 +466,12 @@ function getConfig_() {
   if (!out.SECRET_SALT) {
     out.SECRET_SALT = generateRandomHex_(32);
     props.setProperty("SECRET_SALT", out.SECRET_SALT);
+  }
+  if (!out.USHER_PIN_HASH && out.USHER_PIN) {
+    out.USHER_PIN_HASH = hashUsherPin_(out.USHER_PIN, out.SECRET_SALT);
+    props.setProperty("USHER_PIN_HASH", out.USHER_PIN_HASH);
+    if (typeof props.deleteProperty === "function") props.deleteProperty("USHER_PIN");
+    out.USHER_PIN = "";
   }
   return out;
 }
@@ -549,30 +584,57 @@ function computeV3Hmac16_(classId, normId, step, totpSeed) {
   return hmacHex16_("v3|" + evt + "|" + normId + "|" + step, String(totpSeed || "").toUpperCase());
 }
 
+function hashUsherPin_(pin, salt) {
+  return "H2:" + hmacHex64_("usher-pin|" + String(pin || "").trim(), salt);
+}
+
+function appendAuditLog_(action, status, actor, detail) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let auditSheet = ss.getSheetByName("Audit Log");
+    if (!auditSheet) {
+      auditSheet = ss.insertSheet("Audit Log");
+      auditSheet.appendRow(["Timestamp", "Action", "Status", "Actor", "Detail"]);
+    }
+    const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
+    auditSheet.appendRow([
+      ts,
+      safeCell_(action),
+      safeCell_(status),
+      safeCell_(actor),
+      safeCell_(String(detail || "").substring(0, 240)),
+    ]);
+  } catch (e) {}
+}
+
 function verifyInstructorPin_(pin, label) {
   const cfg = getConfig_();
-  if (!cfg.USHER_PIN) {
+  if (!cfg.USHER_PIN_HASH) {
     return { ok: false, status: "UNAUTHORIZED", message: "Instructor PIN not configured." };
   }
+  const cleanLabel = String(label || "Instructor").trim().replace(/\|/g, " ").substring(0, 40) || "Instructor";
   const lockKey = "ATT_PIN_FAILS";
   try {
     const cache = CacheService.getScriptCache();
     const fails = Number(cache.get(lockKey) || "0");
     if (fails >= PIN_LOCKOUT_MAX) {
+      appendAuditLog_("LOGIN", "LOCKED", cleanLabel, "PIN lockout active");
       return { ok: false, status: "LOCKED", message: "Too many failed PIN attempts. Please wait 10 minutes." };
     }
   } catch (e) {}
 
-  if (!constantTimeEquals_(String(pin || "").trim(), cfg.USHER_PIN)) {
+  const candidateHash = hashUsherPin_(String(pin || "").trim(), cfg.SECRET_SALT);
+  if (!constantTimeEquals_(candidateHash, cfg.USHER_PIN_HASH)) {
     checkCacheRateLimit_(lockKey, PIN_LOCKOUT_MAX + 1, PIN_LOCKOUT_SEC);
+    appendAuditLog_("LOGIN", "FAILED", cleanLabel, "Invalid Instructor PIN");
     return { ok: false, status: "UNAUTHORIZED", message: "Invalid Instructor PIN." };
   }
   try { CacheService.getScriptCache().remove(lockKey); } catch (e) {}
 
-  const cleanLabel = String(label || "Instructor").trim().replace(/\|/g, " ").substring(0, 40) || "Instructor";
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
   const payload = cleanLabel + "|" + exp;
-  const sig = hmacHex64_("sess|" + payload, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  const sig = hmacHex64_("sess|" + payload, cfg.SECRET_SALT + "|" + cfg.USHER_PIN_HASH);
+  appendAuditLog_("LOGIN", "OK", cleanLabel, "Session issued");
   return {
     ok: true,
     status: "OK",
@@ -592,7 +654,8 @@ function verifySessionToken_(token, cfg) {
   const exp = Number(parts[1]);
   const sig = parts[2];
   if (!exp || exp < Math.floor(Date.now() / 1000)) return { ok: false };
-  const expected = hmacHex64_("sess|" + label + "|" + exp, cfg.SECRET_SALT + "|" + cfg.USHER_PIN);
+  if (!cfg.USHER_PIN_HASH) return { ok: false };
+  const expected = hmacHex64_("sess|" + label + "|" + exp, cfg.SECRET_SALT + "|" + cfg.USHER_PIN_HASH);
   if (!constantTimeEquals_(sig, expected)) return { ok: false };
   return { ok: true, label: label };
 }
@@ -850,12 +913,13 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
     return v;
   }
 
+  let updatedExisting = false;
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
     const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
-    logSheet.appendRow([
+    const rowData = [
       ts,
       v.isoDate,
       v.normType,
@@ -865,7 +929,27 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
       safeCell_(v.normMark),
       safeCell_(v.source),
       safeCell_(sess.label),
-    ]);
+    ];
+    const targetKey = v.isoDate + "|" + v.normType + "|" + v.student.studentId + "|" + normalizeId_(v.student.section);
+    const lastRow = logSheet.getLastRow();
+    if (lastRow >= 2) {
+      const existing = logSheet.getRange(2, 1, lastRow - 1, 9).getValues();
+      for (let i = existing.length - 1; i >= 0; i--) {
+        const k =
+          normalizeIsoDate_(existing[i][1]) + "|" +
+          String(existing[i][2] || "").trim().toUpperCase() + "|" +
+          normalizeId_(existing[i][3]) + "|" +
+          normalizeId_(existing[i][5]);
+        if (k === targetKey) {
+          logSheet.getRange(i + 2, 1, 1, 9).setValues([rowData]);
+          updatedExisting = true;
+          break;
+        }
+      }
+    }
+    if (!updatedExisting) {
+      logSheet.appendRow(rowData);
+    }
   } finally {
     lock.releaseLock();
   }
@@ -873,6 +957,7 @@ function recordClassroomScan_(sessionToken, payload, sessionDate, sessionType, m
   return {
     ok: true,
     status: "ACCEPTED",
+    updated: updatedExisting,
     studentId: v.student.studentId,
     rawStudentId: v.student.rawStudentId,
     fullName: v.student.fullName,
@@ -944,20 +1029,61 @@ function recordClassroomBatch_(sessionToken, scans) {
     });
   }
 
-  // Write all accepted rows in ONE setValues() RPC under a single ScriptLock
+  // Upsert accepted rows (deduplicates same Date + Type + Student ID + Section) under a single ScriptLock
+  let writtenNew = 0;
+  let updatedCount = 0;
   if (rowsToAppend.length > 0) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
       const logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Attendance Log");
-      const startRow = logSheet.getLastRow() + 1;
-      logSheet.getRange(startRow, 1, rowsToAppend.length, 9).setValues(rowsToAppend);
+      const lastRow = logSheet.getLastRow();
+      const existingIndex = {};
+      const existingRows = lastRow >= 2 ? logSheet.getRange(2, 1, lastRow - 1, 9).getValues() : [];
+      for (let i = 0; i < existingRows.length; i++) {
+        const k =
+          normalizeIsoDate_(existingRows[i][1]) + "|" +
+          String(existingRows[i][2] || "").trim().toUpperCase() + "|" +
+          normalizeId_(existingRows[i][3]) + "|" +
+          normalizeId_(existingRows[i][5]);
+        existingIndex[k] = i;
+      }
+      const newRows = [];
+      const newIndex = {};
+      let dirtyExisting = false;
+      for (let j = 0; j < rowsToAppend.length; j++) {
+        const row = rowsToAppend[j];
+        const k =
+          normalizeIsoDate_(row[1]) + "|" +
+          String(row[2] || "").trim().toUpperCase() + "|" +
+          normalizeId_(row[3]) + "|" +
+          normalizeId_(row[5]);
+        if (Object.prototype.hasOwnProperty.call(existingIndex, k)) {
+          existingRows[existingIndex[k]] = row;
+          dirtyExisting = true;
+          updatedCount++;
+        } else if (Object.prototype.hasOwnProperty.call(newIndex, k)) {
+          newRows[newIndex[k]] = row;
+          updatedCount++;
+        } else {
+          newIndex[k] = newRows.length;
+          newRows.push(row);
+        }
+      }
+      if (dirtyExisting && existingRows.length > 0) {
+        logSheet.getRange(2, 1, existingRows.length, 9).setValues(existingRows);
+      }
+      if (newRows.length > 0) {
+        const startRow = logSheet.getLastRow() + 1;
+        logSheet.getRange(startRow, 1, newRows.length, 9).setValues(newRows);
+      }
+      writtenNew = newRows.length;
     } finally {
       lock.releaseLock();
     }
   }
 
-  return { ok: true, status: "OK", processed: results.length, written: rowsToAppend.length, results: results };
+  return { ok: true, status: "OK", processed: results.length, written: writtenNew, updated: updatedCount, results: results };
 }
 
 function lookupStudentPass_(studentId, section, passPin, lastName) {

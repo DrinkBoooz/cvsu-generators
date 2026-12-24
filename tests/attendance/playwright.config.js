@@ -22,15 +22,26 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'desktop-chromium',
+      testIgnore: /offline-sw\.spec\.js/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
     {
       name: 'mobile-chromium',
+      testIgnore: /offline-sw\.spec\.js/,
       use: {
         ...devices['Pixel 5'],
         viewport: { width: 375, height: 812 },
         hasTouch: true,
         isMobile: true,
+      },
+    },
+    {
+      name: 'sw-offline-chromium',
+      testMatch: /offline-sw\.spec\.js/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: 'allow',
       },
     },
   ],
