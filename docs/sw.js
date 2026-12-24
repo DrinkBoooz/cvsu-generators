@@ -1,4 +1,4 @@
-const CACHE_NAME = "cvsu-classroom-attendance-v5";
+const CACHE_NAME = "cvsu-classroom-attendance-v6";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -64,16 +64,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Static assets: stale-while-revalidate with waitUntil so updates apply automatically on next load
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((resp) => {
-        if (resp && resp.ok) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-        }
-        return resp;
-      });
+      const networkFetch = fetch(req)
+        .then((resp) => {
+          if (resp && resp.ok && resp.type === "basic") {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return resp;
+        })
+        .catch(() => cached || Response.error());
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      return networkFetch;
     })
   );
 });
