@@ -75,6 +75,19 @@ test.describe('CvSU Attendance & QR Pass E2E Suite', () => {
 
     await page.route('https://script.google.com/**', (route) => {
       const body = JSON.parse(route.request().postData() || '{}');
+      if (body.action === 'ping') {
+        const isB = route.request().url().includes('_B_');
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            status: 'OK',
+            classTitle: isB ? 'Class B' : 'AY 2026-2027 - All Sections',
+            sections: isB ? [] : ['BSCS 1-1', 'BSCS 1-2', 'BSCS 1-4'],
+          }),
+        });
+      }
       if (body.action === 'lookupPass') {
         const isB = route.request().url().includes('_B_');
         return route.fulfill({
@@ -87,17 +100,21 @@ test.describe('CvSU Attendance & QR Pass E2E Suite', () => {
     });
 
     await page.goto('/pass.html?api=' + encodeURIComponent(API_A));
+    await expect(page.locator('#sectionSelect')).toBeVisible();
+    await expect(page.locator('#sectionInput')).toBeHidden();
     await page.fill('#studentIdInput', '2026-00001');
-    await page.fill('#sectionInput', 'BSCS 1-1');
+    await page.selectOption('#sectionSelect', 'BSCS 1-1');
     await page.fill('#lastNameInput', 'ALPHA');
     await page.click('#lookupBtn');
     await expect(page.locator('#passResultCard')).toBeVisible();
     await expect(page.locator('#passStudentName')).toContainText('ALPHA');
     await expect(page.locator('#totpTimerWrap')).toBeVisible();
 
-    // Open Class B on same origin — must NOT collide with Class A saved pass
+    // Open Class B (ping returns empty sections) — falls back cleanly to text input and isolates from Class A
     await page.goto('/pass.html?api=' + encodeURIComponent(API_B));
     await expect(page.locator('#lookupCard')).toBeVisible();
+    await expect(page.locator('#sectionInput')).toBeVisible();
+    await expect(page.locator('#sectionSelect')).toBeHidden();
     await page.fill('#studentIdInput', '2026-00002');
     await page.fill('#sectionInput', 'BSCS 1-2');
     await page.fill('#lastNameInput', 'BETA');

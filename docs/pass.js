@@ -13,6 +13,57 @@
   let totpTimerId = null;
   let lastRenderedStep = -1;
   let deferredInstallPrompt = null;
+  let usingSectionSelect = false;
+
+  function getActiveSectionInput() {
+    return usingSectionSelect ? el("sectionSelect") : el("sectionInput");
+  }
+
+  function applySectionOptions(sections) {
+    const sel = el("sectionSelect");
+    const inp = el("sectionInput");
+    const lbl = el("sectionLabel");
+    if (!sel || !inp) return;
+    const clean = Array.isArray(sections)
+      ? Array.from(new Set(sections.map((s) => String(s || "").trim()).filter(Boolean)))
+      : [];
+    if (!clean.length) return;
+    sel.innerHTML = "";
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select section...";
+    sel.appendChild(placeholder);
+    clean.forEach((sec) => {
+      const opt = document.createElement("option");
+      opt.value = sec;
+      opt.textContent = sec;
+      sel.appendChild(opt);
+    });
+    if (clean.length === 1) sel.value = clean[0];
+    usingSectionSelect = true;
+    sel.classList.remove("d-none");
+    sel.required = true;
+    inp.classList.add("d-none");
+    inp.required = false;
+    if (lbl) lbl.setAttribute("for", "sectionSelect");
+  }
+
+  async function loadClassMeta() {
+    if (!apiInfo.valid) return;
+    try {
+      const res = await postJson(apiInfo.apiUrl, { action: "ping" }, 10000);
+      if (res && res.ok) {
+        if (res.classTitle && !activePassData) {
+          el("passClassTitle").textContent = res.classTitle;
+        }
+        if (Array.isArray(res.sections) && res.sections.length > 0) {
+          applySectionOptions(res.sections);
+        }
+      }
+    } catch (e) {
+      // Offline or unreachable — keep text input fallback active
+    }
+  }
 
   function isStandaloneMode() {
     return (
@@ -237,16 +288,16 @@
     if (evt && typeof evt.preventDefault === "function") evt.preventDefault();
     if (!apiInfo.valid) return;
     const idInput = el("studentIdInput");
-    const secInput = el("sectionInput");
+    const secInput = getActiveSectionInput();
     const lastInput = el("lastNameInput");
     const pinInput = el("passPinInput");
     const studentId = idInput.value.trim();
-    const section = secInput.value.trim();
+    const section = secInput ? secInput.value.trim() : "";
     const lastName = lastInput ? lastInput.value.trim() : "";
     const passPin = pinInput.value.trim();
     const errBox = el("passErrorBox");
     errBox.classList.add("d-none");
-    [idInput, secInput, lastInput, pinInput].forEach((inp) => {
+    [idInput, el("sectionInput"), el("sectionSelect"), lastInput, pinInput].forEach((inp) => {
       if (inp) {
         inp.removeAttribute("aria-invalid");
         inp.removeAttribute("aria-describedby");
@@ -301,6 +352,8 @@
       errBox.textContent = apiInfo.error;
       errBox.classList.remove("d-none");
       el("lookupBtn").disabled = true;
+    } else {
+      loadClassMeta();
     }
 
     window.addEventListener("beforeinstallprompt", (evt) => {
