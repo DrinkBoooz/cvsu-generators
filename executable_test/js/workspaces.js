@@ -161,6 +161,7 @@ async function loadWorkspaceById(workspaceId) {
       if (select) select.value = ws.workspace_id;
       updateWorkspaceHeaderDisplay();
       renderWorkspaceActiveBanner();
+      scheduleAutoSaveSession();
 
       showToast("Workspace Loaded", `Loaded snapshot for ${ws.name}`, "success");
     } else {
@@ -494,4 +495,145 @@ async function handleSmartIngestFiles(filePaths) {
 // Initialize workspaces UI when document is ready
 document.addEventListener("DOMContentLoaded", () => {
   loadWorkspaceListUI();
+});
+
+// ── Automatic Session Save-State & Startup Auto-Restore ──────────────────────
+
+let _autoSaveTimer = null;
+let _isRestoringLastSession = false;
+
+function _detectActiveWorkflowStage() {
+  for (let i = 1; i <= 6; i++) {
+    const card = document.getElementById(`cardStep${i}`);
+    if (card && card.classList.contains("active-stage") && !card.classList.contains("d-none")) {
+      return i;
+    }
+  }
+  return 1;
+}
+
+function _buildCurrentSessionPayload() {
+  const chkAtt = document.getElementById("checkAttendance");
+  const chkCeit = document.getElementById("checkCeit");
+  const chkGrades = document.getElementById("checkGrades");
+  return {
+    active_workspace_id: state?.activeWorkspaceId || "",
+    active_workspace_name: state?.activeWorkspaceName || "",
+    schedule_path: state?.schedulePath || "",
+    rosters: Array.isArray(state?.rosters) ? state.rosters : [],
+    roster_configs: state?.rosterConfigs || {},
+    output_dir: state?.outputDir || "",
+    engines: {
+      attendance: chkAtt ? Boolean(chkAtt.checked) : Boolean(state?.engines?.attendance ?? true),
+      ceit: chkCeit ? Boolean(chkCeit.checked) : Boolean(state?.engines?.ceit ?? true),
+      grades: chkGrades ? Boolean(chkGrades.checked) : Boolean(state?.engines?.grades ?? true),
+    },
+    active_stage: _detectActiveWorkflowStage(),
+    last_attendance_section_key: state?.lastAttendanceSectionKey || "",
+  };
+}
+
+async function saveLastSessionNow() {
+  if (_isRestoringLastSession) return;
+  if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.save_last_session !== "function") {
+    return;
+  }
+  try {
+    await window.pywebview.api.save_last_session(_buildCurrentSessionPayload());
+  } catch (err) {
+    console.warn("Auto-save session failed:", err);
+  }
+}
+
+function scheduleAutoSaveSession() {
+  if (_isRestoringLastSession) return;
+  if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
+  _autoSaveTimer = setTimeout(() => {
+    _autoSaveTimer = null;
+    saveLastSessionNow();
+  }, 400);
+}
+
+async function restoreLastSessionOnStartup() {
+  if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.load_last_session !== "function") {
+    return;
+  }
+  _isRestoringLastSession = true;
+  try {
+    const res = await window.pywebview.api.load_last_session();
+    if (!res || res.status !== "success" || !res.has_session || !res.session) {
+      return;
+    }
+    const sess = res.session;
+    state.schedulePath = sess.schedule_path || "";
+    state.scheduleMeta = res.schedule_meta || null;
+    state.rosters = Array.isArray(sess.rosters) ? sess.rosters : [];
+    state.rosterReports = Array.isArray(res.validation) ? res.validation : [];
+    state.rosterConfigs = sess.roster_configs || state.rosterConfigs || {};
+    if (sess.output_dir) {
+      state.outputDir = sess.output_dir;
+      const outDisplay = document.getElementById("outputDisplay");
+      if (outDisplay) outDisplay.value = sess.output_dir;
+    }
+    if (sess.active_workspace_id) {
+      state.activeWorkspaceId = sess.active_workspace_id;
+      state.activeWorkspaceName = sess.active_workspace_name || sess.active_workspace_id;
+      const select = document.getElementById("selectWorkspace");
+      if (select) select.value = sess.active_workspace_id;
+      updateWorkspaceHeaderDisplay();
+      renderWorkspaceActiveBanner();
+    }
+    if (sess.last_attendance_section_key) {
+      state.lastAttendanceSectionKey = sess.last_attendance_section_key;
+    }
+    if (sess.engines && typeof sess.engines === "object") {
+      state.engines = {
+        attendance: Boolean(sess.engines.attendance),
+        ceit: Boolean(sess.engines.ceit),
+        grades: Boolean(sess.engines.grades),
+      };
+      const chkAtt = document.getElementById("checkAttendance");
+      const chkCeit = document.getElementById("checkCeit");
+      const chkGrades = document.getElementById("checkGrades");
+      if (chkAtt) chkAtt.checked = state.engines.attendance;
+      if (chkCeit) chkCeit.checked = state.engines.ceit;
+      if (chkGrades) chkGrades.checked = state.engines.grades;
+    }
+
+    if (typeof renderScheduleStatus === "function") renderScheduleStatus();
+    if (typeof renderRosterStatus === "function") renderRosterStatus();
+    if (state.schedulePath && typeof refreshClassDetection === "function") {
+      await refreshClassDetection();
+    }
+    if (typeof updateStepperStatus === "function") updateStepperStatus();
+    if (typeof updateFileEstimate === "function") updateFileEstimate();
+
+    if (sess.active_stage && sess.active_stage > 1 && state.schedulePath && typeof activateStage === "function") {
+      activateStage(sess.active_stage);
+    }
+
+    const missing = Array.isArray(res.missing_files) ? res.missing_files : [];
+    if (missing.length > 0 && typeof showToast === "function") {
+      showToast(
+        "Previous Session Restored",
+        `${missing.length} previously loaded file(s) could not be found and were skipped.`,
+        "info"
+      );
+    } else if ((state.schedulePath || state.rosters.length > 0) && typeof showToast === "function") {
+      const label = state.activeWorkspaceName || "Last Session";
+      showToast("Session Restored", `Resumed ${label} automatically.`, "success");
+    }
+  } catch (err) {
+    console.warn("restoreLastSessionOnStartup failed:", err);
+  } finally {
+    _isRestoringLastSession = false;
+  }
+}
+
+window.scheduleAutoSaveSession = scheduleAutoSaveSession;
+window.saveLastSessionNow = saveLastSessionNow;
+window.restoreLastSessionOnStartup = restoreLastSessionOnStartup;
+window.addEventListener("state:reset-downstream", scheduleAutoSaveSession);
+window.addEventListener("beforeunload", () => {
+  saveLastSessionNow();
 });

@@ -1,0 +1,63 @@
+name: Grade Portal CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grade-portal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check npm dependency vulnerabilities (moderate+)
+        run: npm audit --audit-level=moderate
+
+      - name: Run full Grade Portal test & syntax suite
+        run: npm run test:grades
+
+      - name: Verify pre-compiled Tailwind + DaisyUI CSS is up to date
+        run: |
+          node -e "
+            const fs = require('fs'), cp = require('child_process');
+            const before = fs.readFileSync('docs/grades/styles.css', 'utf8');
+            cp.execSync('npm run build:css:grades', { stdio: 'inherit' });
+            const after = fs.readFileSync('docs/grades/styles.css', 'utf8');
+            if (before === after) { console.log('CSS byte-identical.'); process.exit(0); }
+            const norm = s => s.replace(/\r\n/g, '\n').replace(/-?\d*\.\d{4,}/g, m => Number(m).toFixed(3)).split('}').map(x => x.trim()).filter(Boolean).sort();
+            const a = norm(before), b = norm(after);
+            if (a.length === b.length && a.every((v, i) => v === b[i])) {
+              console.log('CSS rules identical (cross-OS oklab float rounding diff only).');
+              process.exit(0);
+            }
+            const setA = new Set(a), setB = new Set(b);
+            console.error('CSS out of date! Missing in committed:', b.filter(x => !setA.has(x)).slice(0, 5));
+            console.error('Extra in committed:', a.filter(x => !setB.has(x)).slice(0, 5));
+            process.exit(1);
+          "
+
+      - name: Guard against accidental PII or credential files in Git
+        run: |
+          if git ls-files | grep -Ei '^(SCHOOL FILES|SIGNED_OUTPUT/)|(^|/)\.clasprc\.json$|(^|/)apps_script/grades/\.clasp\.json$|(^|/)\.env(\.|$)'; then
+            echo "ERROR: Raw student/school or credential file tracked in Git!"
+            exit 1
+          fi

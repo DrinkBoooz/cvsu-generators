@@ -17,8 +17,10 @@ import subprocess
 import pytest
 
 WORKSPACE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APPS_SCRIPT_DIR = os.path.join(WORKSPACE_DIR, "apps_script")
+APPS_SCRIPT_DIR = os.path.join(WORKSPACE_DIR, "apps_script", "attendance")
+GRADES_APPS_SCRIPT_DIR = os.path.join(WORKSPACE_DIR, "apps_script", "grades")
 DOCS_DIR = os.path.join(WORKSPACE_DIR, "docs")
+GRADES_DOCS_DIR = os.path.join(DOCS_DIR, "grades")
 
 
 def test_apps_script_and_docs_files_exist():
@@ -36,6 +38,12 @@ def test_apps_script_and_docs_files_exist():
         os.path.join(DOCS_DIR, "sw.js"),
         os.path.join(DOCS_DIR, "vendor", "html5-qrcode.min.js"),
         os.path.join(DOCS_DIR, "vendor", "qr-encoder.js"),
+        os.path.join(GRADES_APPS_SCRIPT_DIR, "00_Config.js"),
+        os.path.join(GRADES_APPS_SCRIPT_DIR, "appsscript.json"),
+        os.path.join(GRADES_DOCS_DIR, "index.html"),
+        os.path.join(GRADES_DOCS_DIR, "styles.css"),
+        os.path.join(GRADES_DOCS_DIR, "sw.js"),
+        os.path.join(GRADES_DOCS_DIR, "manifest.json"),
     ]
     missing = [p for p in required_files if not os.path.exists(p)]
     assert not missing, f"Missing required Apps Script / GitHub Pages files: {missing}"
@@ -66,6 +74,9 @@ def test_code_gs_implements_classroom_pale_lec_lab_protocol():
 
     # Must NOT be a 3-stage campus event checkpoint system
     assert "Mid-Event" not in src, "Classroom Code.gs should not use 3-stage Mid-Event checkpoints"
+
+    # Batch handler must write via single setValues() RPC rather than N+1 appendRow() loop
+    assert ".setValues(rowsToAppend)" in src, "recordClassroomBatch_ must batch-write rows via setValues()"
 
 
 def test_docs_portal_is_zero_cdn_and_offline_first():

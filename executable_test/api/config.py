@@ -1,3 +1,4 @@
+import os
 import webview
 from modules.common.logger import logger
 from modules.services.validator import validate_rosters, detect_classes
@@ -521,6 +522,104 @@ class ConfigMixin:
         """Deletes a saved semester workspace."""
         from modules.common.config_manager import config_manager
         return config_manager.delete_workspace(workspace_id_or_name)
+
+    def save_last_session(self, session_data: dict = None):
+        """Atomically auto-saves the active session state so relaunches resume cleanly."""
+        from modules.common.config_manager import config_manager
+        payload = dict(session_data) if isinstance(session_data, dict) else {}
+        with self._lock:
+            if not payload.get("schedule_path") and getattr(self, "schedule_path", ""):
+                payload["schedule_path"] = self.schedule_path
+            if "rosters" not in payload and getattr(self, "rosters", None):
+                payload["rosters"] = list(self.rosters)
+            if "roster_configs" not in payload and getattr(self, "roster_configs", None):
+                payload["roster_configs"] = dict(self.roster_configs)
+            if not payload.get("output_dir") and getattr(self, "output_dir", ""):
+                payload["output_dir"] = self.output_dir
+        return config_manager.save_last_session(payload)
+
+    def load_last_session(self):
+        """
+        Restores the last auto-saved session on startup.
+        Prunes any moved/deleted files gracefully (returning them in `missing_files`)
+        and hydrates schedule metadata and roster validation.
+        """
+        from modules.common.config_manager import config_manager
+        from modules.parsers.schedule_parser import inspect_schedule_file
+        from modules.services.validator import validate_rosters
+
+        session = config_manager.get_last_session()
+        if not session:
+            return {"status": "success", "has_session": False, "session": None, "missing_files": []}
+
+        missing_files = []
+
+        def _is_valid_local_file(p: str) -> bool:
+            if not p or "\x00" in p or p.startswith("\\\\") or p.startswith("//"):
+                return False
+            return os.path.isfile(p)
+
+        raw_sched = str(session.get("schedule_path") or "").strip()
+        valid_sched = ""
+        if raw_sched:
+            if _is_valid_local_file(raw_sched):
+                valid_sched = raw_sched
+            else:
+                missing_files.append(raw_sched)
+
+        valid_rosters = []
+        for r in (session.get("rosters") or []):
+            r_str = str(r or "").strip()
+            if not r_str:
+                continue
+            if _is_valid_local_file(r_str):
+                valid_rosters.append(r_str)
+            elif not (r_str.startswith("\\\\") or r_str.startswith("//")):
+                missing_files.append(r_str)
+
+        raw_out = str(session.get("output_dir") or "").strip()
+        valid_out = raw_out if (raw_out and "\x00" not in raw_out and not raw_out.startswith("\\\\") and not raw_out.startswith("//")) else ""
+        roster_configs = dict(session.get("roster_configs") or {}) if isinstance(session.get("roster_configs"), dict) else {}
+
+        with self._lock:
+            self.schedule_path = valid_sched
+            self.rosters = list(valid_rosters)
+            self.roster_configs = dict(roster_configs)
+            if valid_out:
+                self.output_dir = valid_out
+
+        schedule_meta = None
+        if valid_sched:
+            try:
+                schedule_meta = inspect_schedule_file(valid_sched)
+            except Exception as e:
+                logger.warning(f"Failed inspecting restored schedule {valid_sched}: {e}")
+
+        validation = []
+        if valid_rosters:
+            try:
+                validation = validate_rosters(
+                    valid_sched,
+                    valid_rosters,
+                    roster_configs=roster_configs,
+                )
+            except Exception as e:
+                logger.warning(f"Validation error during session restore: {e}")
+
+        hydrated = dict(session)
+        hydrated["schedule_path"] = valid_sched
+        hydrated["rosters"] = valid_rosters
+        hydrated["roster_configs"] = roster_configs
+        hydrated["output_dir"] = valid_out
+
+        return {
+            "status": "success",
+            "has_session": True,
+            "session": hydrated,
+            "schedule_meta": schedule_meta,
+            "validation": validation,
+            "missing_files": missing_files,
+        }
 
     def export_workspace_file(self, file_path: str = None, workspace_id_or_name: str = None):
         """Exports a workspace snapshot to an external .cvsu-workspace.json file."""

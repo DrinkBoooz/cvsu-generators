@@ -140,6 +140,20 @@ LOCALSTORAGE_AUTHORITY_INVENTORY = {
         "description": "Client workflow cache for manual lecture vs lecture_lab overrides",
         "reset_behavior": "Survives session reload; not affected by config or preference reset",
     },
+    "cvsu_grade_portal_deployment_id_v1": {
+        "category": "TRANSIENT_UI_STATE",
+        "canonical_owner": "Client UI Session",
+        "manager": "grade_portal.js",
+        "description": "Local-only instructor Grade Consultation Portal Apps Script deployment ID for Stage 6 link generation",
+        "reset_behavior": "Overwritten on Generate links; never committed to Git or affected by config/preference reset",
+    },
+    "cvsu_grade_portal_base_url_v1": {
+        "category": "TRANSIENT_UI_STATE",
+        "canonical_owner": "Client UI Session",
+        "manager": "grade_portal.js",
+        "description": "Local-only Grade Consultation Portal base URL override for Stage 6 link generation",
+        "reset_behavior": "Overwritten on Generate links; defaults to GitHub Pages /grades/ URL",
+    },
 }
 
 NATIVE_PERSISTENCE_REGISTRY = {

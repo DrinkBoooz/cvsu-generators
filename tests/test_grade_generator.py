@@ -121,13 +121,13 @@ class GradeGeneratorTests(unittest.TestCase):
             self.assertIsNone(ws_lec.cell(13, 2).value)
             self.assertIsNone(ws_lec.cell(13, 3).value)
 
-            # Grading Sheet checks
+            # Grading Sheet checks (2 students -> 38 excess rows pruned, footer shifted up by 38)
             ws_grd = wb["Grading Sheet"]
             self.assertEqual(ws_grd["A18"].value, "=Lecture!B11")
             self.assertEqual(ws_grd["B18"].value, "=Lecture!C11")
-            self.assertEqual(ws_grd["C18"].value, "=Lecture!CA11")
-            self.assertEqual(ws_grd["D60"].value, "=UPPER(Lecture!M4)")
-            self.assertEqual(ws_grd["A77"].value, "PROF. CHARLOTTE B. CARANDANG")
+            self.assertEqual(ws_grd["C18"].value, '=IF(OR(B18="",B18=0),"",Lecture!CA11)')
+            self.assertEqual(ws_grd["D22"].value, "=UPPER(Lecture!M4)")
+            self.assertEqual(ws_grd["A39"].value, "PROF. CHARLOTTE B. CARANDANG")
 
     def test_generate_lecture_and_lab(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -181,15 +181,14 @@ class GradeGeneratorTests(unittest.TestCase):
             self.assertEqual(ws_con.cell(10, 3).value, "=Lecture!C12")
             self.assertEqual(ws_con["J56"].value, "DAN JOSEPH A. ORTEGA")
 
-            # Grading Sheet
+            # Grading Sheet (2 students -> 38 excess rows pruned, footer shifted up by 38)
             ws_grd = wb["Grading Sheet"]
             self.assertEqual(ws_grd["A18"].value, "=Lecture!B12")
             self.assertEqual(ws_grd["B18"].value, "=Lecture!C12")
-            self.assertEqual(ws_grd["C18"].value, "=Consolidated!V10")
-            self.assertEqual(ws_grd["D60"].value, "=UPPER(Lecture!M4)")
-            self.assertEqual(ws_grd["A77"].value, "PROF. CHARLOTTE B. CARANDANG")
-            # Row 44 formula should be formula, not hardcoded 'DRP'
-            self.assertEqual(ws_grd["C44"].value, "=Consolidated!V36")
+            self.assertEqual(ws_grd["C18"].value, '=IF(OR(B18="",B18=0),"",Consolidated!V10)')
+            self.assertEqual(ws_grd["C19"].value, '=IF(OR(B19="",B19=0),"",Consolidated!V11)')
+            self.assertEqual(ws_grd["D22"].value, "=UPPER(Lecture!M4)")
+            self.assertEqual(ws_grd["A39"].value, "PROF. CHARLOTTE B. CARANDANG")
 
     def test_detect_classes(self):
         import glob
@@ -328,6 +327,136 @@ class GradeGeneratorTests(unittest.TestCase):
 
         self.assertEqual(current_ll_hash, self.ll_root_hash, "Lecture and Lab.xlsx was modified!")
         self.assertEqual(current_l_hash, self.l_root_hash, "Lecture only.xlsx was modified!")
+
+    def _assert_lecture_lab_formula_spec(self, wb, expected_active_count: int):
+        """Strict specification audit for Lecture+Lab formulas (F-01..F-05, G-01..G-03)."""
+        ws_l = wb["Lecture"]
+        ws_b = wb["Laboratory"]
+        ws_c = wb["Consolidated"]
+        ws_g = wb["Grading Sheet"]
+
+        # F-01 & F-02: Lecture formulas on all 40 rows (rows 12..51), zero hardcoded 0s or AP+AN double-count
+        for r in range(12, 52):
+            self.assertEqual(ws_l[f"F{r}"].value, f"=IF(E{r}>$E$11,$E$11,E{r})/$E$11*10")
+            self.assertEqual(ws_l[f"S{r}"].value, f"=IF(SUM(I{r}:R{r})>$S$11,$S$11,SUM(I{r}:R{r}))")
+            self.assertEqual(ws_l[f"T{r}"].value, f"=S{r}/$S$11*15")
+            self.assertEqual(ws_l[f"AE{r}"].value, f"=IF(SUM(U{r}:AD{r})>$AE$11,$AE$11,SUM(U{r}:AD{r}))")
+            self.assertEqual(ws_l[f"AF{r}"].value, f"=AE{r}/$AE$11*25")
+            aq = ws_l[f"AQ{r}"].value
+            self.assertNotIn("+AN", str(aq))
+            self.assertEqual(aq, f"=IF(AP{r}>$AP$11,$AP$11,AP{r})/$AP$11*10")
+
+        # F-04: Laboratory!Q must include column G (SUM(G{r}:P{r})) matching Q11
+        self.assertEqual(ws_b["Q11"].value, "=SUM(G11:P11)")
+        for r in range(12, 52):
+            self.assertEqual(
+                ws_b[f"Q{r}"].value,
+                f"=IF(SUM(G{r}:P{r})>$Q$11,$Q$11,SUM(G{r}:P{r}))",
+            )
+
+        # F-03 & F-05 & G-03: Consolidated 1-to-1 alignment (Row 10+i -> Lecture Row 12+i) and VLOOKUP guard
+        for idx in range(40):
+            cr = 10 + idx
+            lr = 12 + idx
+            self.assertEqual(ws_c[f"D{cr}"].value, f"=Lecture!AM{lr}")
+            self.assertEqual(ws_c[f"E{cr}"].value, f"=Lecture!AQ{lr}")
+            self.assertEqual(ws_c[f"F{cr}"].value, f"=Lecture!BD{lr}")
+            self.assertEqual(ws_c[f"G{cr}"].value, f"=Lecture!BQ{lr}")
+            self.assertEqual(ws_c[f"H{cr}"].value, f"=Lecture!AH{lr}")
+            self.assertEqual(ws_c[f"I{cr}"].value, f"=Lecture!BS{lr}")
+            self.assertEqual(
+                ws_c[f"V{cr}"].value,
+                f'=IF(OR(B{cr}="",B{cr}=0),"",IF(U{cr}<>"",VLOOKUP(U{cr},\'Transmutation Table\'!$A$3:$C$13,3),""))',
+            )
+
+        # G-01, G-02, G-03: Grading Sheet active rows, Summary COUNTIF/COUNTIFS, and D73 SUM excluding header
+        gs_rows = [
+            r for r in range(18, ws_g.max_row + 1)
+            if isinstance(ws_g.cell(r, 2).value, str) and ws_g.cell(r, 2).value.startswith("=Lecture!C")
+        ]
+        self.assertEqual(len(gs_rows), expected_active_count)
+        first_g, last_g = gs_rows[0], gs_rows[-1]
+        expected_range = f"C{first_g}:C{last_g}"
+        shift = 40 - expected_active_count
+
+        for idx, gr in enumerate(gs_rows):
+            self.assertEqual(ws_g[f"A{gr}"].value, f"=Lecture!B{12 + idx}")
+            self.assertEqual(ws_g[f"B{gr}"].value, f"=Lecture!C{12 + idx}")
+            self.assertEqual(ws_g[f"C{gr}"].value, f'=IF(OR(B{gr}="",B{gr}=0),"",Consolidated!V{10 + idx})')
+
+        # Nothing Follows immediately after last active student row
+        self.assertIn("Nothing Follows", str(ws_g.cell(last_g + 1, 1).value))
+        self.assertEqual(ws_g[f"D{60 - shift}"].value, "=UPPER(Lecture!M4)")
+
+        # Summary COUNTIF/COUNTIFS ranges must match C18:C{last_g} and D{73-shift} must exclude header D{65-shift}
+        import re as _re
+        found_countifs = 0
+        for r in range(last_g + 1, ws_g.max_row + 1):
+            f = ws_g.cell(r, 2).value
+            if isinstance(f, str) and "COUNTIF" in f:
+                found_countifs += 1
+                ranges = _re.findall(r"C\d+:C\d+", f)
+                self.assertTrue(ranges)
+                for rng in ranges:
+                    self.assertEqual(rng, expected_range)
+        self.assertEqual(found_countifs, 7)
+
+        total_row = 73 - shift
+        self.assertEqual(ws_g[f"B{total_row}"].value, f"=SUM(B{66 - shift}:C{72 - shift})")
+        self.assertEqual(ws_g[f"D{total_row}"].value, f"=SUM(D{66 - shift}:E{72 - shift})")
+
+    def test_lecture_lab_formula_integrity_specification(self):
+        """Verify template and freshly generated 30-student & 39-student Lecture+Lab workbooks pass full formula spec."""
+        wb_tpl = openpyxl.load_workbook(self.ll_template, data_only=False)
+        self._assert_lecture_lab_formula_spec(wb_tpl, expected_active_count=40)
+        wb_tpl.close()
+
+        for count in (30, 39):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                out_path = os.path.join(tmpdir, f"ll_{count}.xlsx")
+                info = {
+                    "instructor": "DAN JOSEPH A. ORTEGA",
+                    "course": "BSCS 3-1",
+                    "sched": "202612736",
+                    "subject": "COSC 111A - C S ELECTIVE 3",
+                    "semester": "FIRST SEMESTER, AY 2026 - 2027",
+                    "time": "Tue: 09:00AM-11:00AM / LAB: CCL 303",
+                    "has_lab": True,
+                }
+                students = [(f"STUDENT, TEST {i:02d}", f"2026000{i:02d}") for i in range(1, count + 1)]
+                self.assertTrue(self.generator_ll.generate(info, students, out_path))
+                wb = openpyxl.load_workbook(out_path, data_only=False)
+                self._assert_lecture_lab_formula_spec(wb, expected_active_count=count)
+                wb.close()
+
+    def test_lecture_only_grading_sheet_pruning_and_summary(self):
+        """Verify Lecture-only 30-student workbook prunes excess Grading Sheet rows and excludes D65 header from SUM."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = os.path.join(tmpdir, "lec_30.xlsx")
+            info = {
+                "instructor": "DAN JOSEPH A. ORTEGA",
+                "course": "BSCS 1-4",
+                "sched": "202612040",
+                "subject": "DCIT 21A - INTRODUCTION TO COMPUTING",
+                "semester": "FIRST SEMESTER, AY 2026 - 2027",
+                "time": "Mon: 07:00AM-09:00AM / LEC: CL2",
+                "has_lab": False,
+            }
+            students = [(f"STUDENT, TEST {i:02d}", f"2026000{i:02d}") for i in range(1, 31)]
+            self.assertTrue(self.generator.generate(info, students, out_path))
+            wb = openpyxl.load_workbook(out_path, data_only=False)
+            ws_g = wb["Grading Sheet"]
+            gs_rows = [
+                r for r in range(18, ws_g.max_row + 1)
+                if isinstance(ws_g.cell(r, 2).value, str) and ws_g.cell(r, 2).value.startswith("=Lecture!C")
+            ]
+            self.assertEqual(len(gs_rows), 30)
+            self.assertEqual(gs_rows[-1], 47)
+            self.assertIn("Nothing Follows", str(ws_g["A48"].value))
+            self.assertEqual(ws_g["B56"].value, '=COUNTIF(C18:C47,"<1.76")')
+            self.assertEqual(ws_g["B63"].value, "=SUM(B56:C62)")
+            self.assertEqual(ws_g["D63"].value, "=SUM(D56:E62)")
+            wb.close()
 
 
 if __name__ == "__main__":

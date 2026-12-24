@@ -1,10 +1,46 @@
 /**
  * Shared helpers for CvSU Classroom Attendance Portal (docs/index.html & docs/pass.html).
  * Handles ?api= resolution, strict Google Apps Script /exec validation, text/plain JSON POST,
- * and offline Service Worker registration.
+ * Light/Dark theme persistence, and offline Service Worker registration.
  */
 (function () {
   const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  const THEME_KEY = "cvsu_att_theme_v1";
+
+  function applyTheme(theme) {
+    const resolved = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+    const btn = document.getElementById("themeToggleBtn");
+    if (btn) {
+      btn.textContent = resolved === "dark" ? "Light mode" : "Dark mode";
+      btn.setAttribute("aria-pressed", resolved === "dark" ? "true" : "false");
+    }
+    return resolved;
+  }
+
+  function initTheme() {
+    let saved = "";
+    try {
+      saved = localStorage.getItem(THEME_KEY) || "";
+    } catch (e) {}
+    const prefersDark =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const initial = saved === "dark" || saved === "light" ? saved : prefersDark ? "dark" : "light";
+    applyTheme(initial);
+
+    const btn = document.getElementById("themeToggleBtn");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        const next = current === "dark" ? "light" : "dark";
+        try {
+          localStorage.setItem(THEME_KEY, next);
+        } catch (e) {}
+        applyTheme(next);
+      });
+    }
+  }
 
   function resolveApiUrl() {
     const params = new URLSearchParams(window.location.search);
@@ -13,13 +49,17 @@
       (window.CVSU_ATT_CONFIG && String(window.CVSU_ATT_CONFIG.DEFAULT_API_URL || "").trim()) || "";
     const chosen = fromQuery || fromCfg;
     if (!chosen) {
-      return { apiUrl: "", valid: false, error: "Missing ?api=<YOUR_APPS_SCRIPT_EXEC_URL> parameter." };
+      return {
+        apiUrl: "",
+        valid: false,
+        error: "No class link was provided. Open the attendance link shared from your instructor's class sheet.",
+      };
     }
     if (!GAS_EXEC_RE.test(chosen)) {
       return {
         apiUrl: "",
         valid: false,
-        error: "Untrusted API URL rejected. Must match https://script.google.com/macros/s/<ID>/exec",
+        error: "This attendance link is not a valid Google Apps Script deployment URL. Ask your instructor for a fresh link.",
       };
     }
     return { apiUrl: chosen, valid: true, error: "" };
@@ -60,6 +100,7 @@
   }
 
   window.CvsuAttCommon = {
+    initTheme,
     resolveApiUrl,
     normalizeId,
     todayIso,

@@ -697,7 +697,7 @@ class ParserConfigManager:
         results = []
         try:
             for fname in os.listdir(workspaces_dir):
-                if not fname.endswith(".json"):
+                if not fname.endswith(".json") or fname.startswith("_"):
                     continue
                 fpath = os.path.join(workspaces_dir, fname)
                 try:
@@ -743,7 +743,7 @@ class ParserConfigManager:
         # Fallback: scan by name (case-insensitive) or workspace_id
         try:
             for fname in os.listdir(workspaces_dir):
-                if not fname.endswith(".json"):
+                if not fname.endswith(".json") or fname.startswith("_"):
                     continue
                 fpath = os.path.join(workspaces_dir, fname)
                 try:
@@ -876,6 +876,98 @@ class ParserConfigManager:
             return save_res
         except Exception as e:
             logger.error(f"Failed to import workspace from {file_path}: {e}")
+            return {"status": "error", "message": str(e)}
+
+    # ═══════════════════════════════════════════════════════════════════════════
+    # Automatic Last-Session Save-State (Model C Authoritative Persistence)
+    # ═══════════════════════════════════════════════════════════════════════════
+
+    def _get_last_session_path(self) -> str:
+        return os.path.join(self.get_workspaces_dir(), "_last_session.json")
+
+    def get_last_session(self) -> dict | None:
+        """Returns the last auto-saved session snapshot, or None if absent/corrupt."""
+        path = self._get_last_session_path()
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                return None
+            return data
+        except Exception as e:
+            logger.warning(f"Ignoring corrupt last-session snapshot at {path}: {e}")
+            return None
+
+    def save_last_session(self, session_data: dict) -> dict:
+        """Atomically persists the active session save-state to _last_session.json."""
+        if not isinstance(session_data, dict):
+            return {"status": "error", "message": "Session payload must be a JSON object"}
+
+        def _safe_path_str(val) -> str:
+            s = str(val or "").strip()
+            if not s or "\x00" in s or s.startswith("\\\\") or s.startswith("//"):
+                return ""
+            return s
+
+        raw_rosters = session_data.get("rosters") or []
+        clean_rosters = []
+        if isinstance(raw_rosters, list):
+            seen = set()
+            for r in raw_rosters:
+                p = _safe_path_str(r)
+                if p and p not in seen:
+                    seen.add(p)
+                    clean_rosters.append(p)
+
+        raw_engines = session_data.get("engines") or {}
+        clean_engines = {
+            "attendance": bool(raw_engines.get("attendance", True)) if isinstance(raw_engines, dict) else True,
+            "ceit": bool(raw_engines.get("ceit", True)) if isinstance(raw_engines, dict) else True,
+            "grades": bool(raw_engines.get("grades", True)) if isinstance(raw_engines, dict) else True,
+        }
+
+        try:
+            stage = int(session_data.get("active_stage", 1))
+        except (TypeError, ValueError):
+            stage = 1
+        stage = max(1, min(stage, 6))
+
+        snapshot = {
+            "version": "1.0",
+            "active_workspace_id": str(session_data.get("active_workspace_id") or "").strip(),
+            "active_workspace_name": str(session_data.get("active_workspace_name") or "").strip(),
+            "schedule_path": _safe_path_str(session_data.get("schedule_path")),
+            "rosters": clean_rosters,
+            "roster_configs": dict(session_data.get("roster_configs") or {})
+            if isinstance(session_data.get("roster_configs"), dict)
+            else {},
+            "output_dir": _safe_path_str(session_data.get("output_dir")),
+            "engines": clean_engines,
+            "active_stage": stage,
+            "last_attendance_section_key": str(session_data.get("last_attendance_section_key") or "").strip(),
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+        }
+
+        target_path = self._get_last_session_path()
+        ws_dir = os.path.dirname(target_path)
+        os.makedirs(ws_dir, exist_ok=True)
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                prefix="_last_session_",
+                suffix=".tmp",
+                dir=ws_dir,
+                delete=False,
+            ) as tmp_f:
+                tmp_path = tmp_f.name
+                json.dump(snapshot, tmp_f, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, target_path)
+            return {"status": "success", "session": snapshot}
+        except Exception as e:
+            logger.error(f"Failed to persist last session snapshot: {e}")
             return {"status": "error", "message": str(e)}
 
 

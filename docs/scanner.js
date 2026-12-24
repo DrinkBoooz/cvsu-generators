@@ -1,5 +1,5 @@
 (function () {
-  const { resolveApiUrl, normalizeId, todayIso, postJson, registerServiceWorker } = window.CvsuAttCommon;
+  const { initTheme, resolveApiUrl, normalizeId, todayIso, postJson, registerServiceWorker } = window.CvsuAttCommon;
   registerServiceWorker();
 
   const apiInfo = resolveApiUrl();
@@ -18,6 +18,7 @@
   let lastPayload = "";
   let lastPayloadAt = 0;
   let isSyncing = false;
+  let lastSyncError = "";
 
   const el = (id) => document.getElementById(id);
 
@@ -28,18 +29,40 @@
     box.className = "status-box" + (kind === "ok" ? " status-ok" : kind === "err" ? " status-err" : "");
   }
 
+  function updateUndoBar() {
+    const bar = el("undoBar");
+    const label = el("undoLabel");
+    if (!bar || !label) return;
+    if (scanQueue.length > 0) {
+      const latest = scanQueue[scanQueue.length - 1];
+      const st = rosterMap[latest.studentId];
+      const name = st ? st[0] : latest.studentId;
+      label.textContent = `Queued: ${name} (${latest.mark}, ${latest.sessionType})`;
+      bar.classList.remove("d-none");
+    } else {
+      bar.classList.add("d-none");
+    }
+  }
+
   function updateSyncBadge() {
     const badge = el("syncBadge");
     if (!badge) return;
     if (isSyncing) {
-      badge.textContent = `Syncing (${scanQueue.length})…`;
+      badge.textContent = `Syncing (${scanQueue.length})...`;
     } else if (scanQueue.length > 0) {
-      badge.textContent = navigator.onLine ? `Pending: ${scanQueue.length}` : `Offline (${scanQueue.length} queued)`;
+      if (!navigator.onLine) {
+        badge.textContent = `Offline (${scanQueue.length} queued)`;
+      } else if (lastSyncError) {
+        badge.textContent = `Sync retry needed (${scanQueue.length} queued)`;
+      } else {
+        badge.textContent = `Pending sync: ${scanQueue.length}`;
+      }
     } else if (sessionToken) {
-      badge.textContent = `Ready • ${Object.keys(rosterMap).length} roster`;
+      badge.textContent = `Ready · ${Object.keys(rosterMap).length} roster`;
     } else {
-      badge.textContent = "Not logged in";
+      badge.textContent = "Not signed in";
     }
+    updateUndoBar();
   }
 
   function saveQueue() {
@@ -73,15 +96,25 @@
 
   function selectSessionType(t) {
     activeType = classMode === "LECTURE_ONLY" ? "LEC" : t === "LAB" ? "LAB" : "LEC";
-    el("btnTypeLec").classList.toggle("active-type", activeType === "LEC");
-    el("btnTypeLab").classList.toggle("active-type", activeType === "LAB");
+    const lecBtn = el("btnTypeLec");
+    const labBtn = el("btnTypeLab");
+    if (lecBtn) {
+      lecBtn.classList.toggle("active-type", activeType === "LEC");
+      lecBtn.setAttribute("aria-pressed", activeType === "LEC" ? "true" : "false");
+    }
+    if (labBtn) {
+      labBtn.classList.toggle("active-type", activeType === "LAB");
+      labBtn.setAttribute("aria-pressed", activeType === "LAB" ? "true" : "false");
+    }
   }
 
   function selectMark(m) {
     activeMark = m;
     document.querySelectorAll("[data-mark]").forEach((btn) => {
       const val = btn.getAttribute("data-mark");
-      btn.className = "pill-btn" + (val === activeMark ? ` active-${val.toLowerCase()}` : "");
+      const active = val === activeMark;
+      btn.className = "pill-btn" + (active ? ` active-${val.toLowerCase()}` : "");
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
   }
 
@@ -105,9 +138,21 @@
     }
   }
 
-  async function flushQueue() {
-    if (isSyncing || !scanQueue.length || !sessionToken || !apiInfo.valid || !navigator.onLine) return;
+  async function flushQueue(manualTrigger) {
+    if (isSyncing || !scanQueue.length || !sessionToken || !apiInfo.valid) return;
+    if (!navigator.onLine) {
+      if (manualTrigger) {
+        setFeedback(`Offline. ${scanQueue.length} scan(s) stay saved locally until connection returns.`, "");
+      }
+      updateSyncBadge();
+      return;
+    }
     isSyncing = true;
+    const syncBtn = el("syncNowBtn");
+    if (syncBtn) {
+      syncBtn.disabled = true;
+      syncBtn.textContent = "Syncing...";
+    }
     updateSyncBadge();
     const batch = scanQueue.slice(0, 25);
     try {
@@ -117,13 +162,25 @@
         scans: batch,
       });
       if (res && res.ok) {
+        lastSyncError = "";
         scanQueue = scanQueue.slice(batch.length);
         saveQueue();
+        if (manualTrigger) {
+          setFeedback(`Synced ${batch.length} scan(s) to Google Sheet.`, "ok");
+        }
+      } else {
+        lastSyncError = (res && res.message) || "Server rejected sync batch.";
+        setFeedback(`Sync paused: ${lastSyncError} Scans remain queued locally.`, "err");
       }
     } catch (e) {
-      // Keep queued for next online sync
+      lastSyncError = (e && e.message) || "Network timeout";
+      setFeedback(`Sync failed (${lastSyncError}). ${scanQueue.length} scan(s) remain saved locally.`, "err");
     } finally {
       isSyncing = false;
+      if (syncBtn) {
+        syncBtn.disabled = false;
+        syncBtn.textContent = "Sync queue";
+      }
       updateSyncBadge();
     }
   }
@@ -133,8 +190,8 @@
     saveQueue();
     const st = rosterMap[item.studentId];
     const name = st ? st[0] : item.studentId;
-    setFeedback(`✓ Queued ${name} → ${item.mark} (${item.sessionType} ${item.sessionDate})`, "ok");
-    flushQueue();
+    setFeedback(`Queued ${name} as ${item.mark} (${item.sessionType} ${item.sessionDate}).`, "ok");
+    flushQueue(false);
   }
 
   function handleIncomingScan(rawPayload, manual) {
@@ -145,13 +202,13 @@
     } else {
       const parts = String(rawPayload || "").trim().split("|");
       if (parts.length !== 4 || parts[0] !== "v2") {
-        setFeedback("✕ Invalid QR pass format.", "err");
+        setFeedback("Invalid QR pass format. Ask the student to open their CvSU QR pass.", "err");
         return;
       }
       sid = normalizeId(parts[2]);
     }
     if (!sid) {
-      setFeedback("✕ Empty Student ID.", "err");
+      setFeedback("Enter a valid Student ID.", "err");
       return;
     }
 
@@ -168,11 +225,18 @@
     if (el("verifyIdToggle").checked) {
       pendingScan = item;
       el("confirmName").textContent = st ? st[0] : `Student ${sid}`;
-      el("confirmMeta").textContent = `${st ? st[2] : sid} • ${st ? st[1] : "Class"} • ${activeType} • Mark: ${activeMark}`;
+      el("confirmMeta").textContent = `${st ? st[2] : sid} · ${st ? st[1] : "Class"} · ${activeType} · Mark: ${activeMark}`;
       el("confirmCard").classList.remove("d-none");
       return;
     }
     queueScanItem(item);
+  }
+
+  function setCameraControls(running) {
+    const startBtn = el("startCamBtn");
+    const stopBtn = el("stopCamBtn");
+    if (startBtn) startBtn.classList.toggle("d-none", running);
+    if (stopBtn) stopBtn.classList.toggle("d-none", !running);
   }
 
   async function startCamera() {
@@ -192,10 +256,12 @@
         },
         () => {}
       );
-      setFeedback("Camera active — scan student QR pass.", "");
+      setCameraControls(true);
+      setFeedback("Camera active. Point at a student QR pass.", "");
     } catch (err) {
       html5Qr = null;
-      setFeedback(`✕ Camera error: ${err && err.message ? err.message : err}`, "err");
+      setCameraControls(false);
+      setFeedback(`Camera unavailable: ${err && err.message ? err.message : err}`, "err");
     }
   }
 
@@ -203,15 +269,40 @@
     if (!html5Qr) return;
     try { await html5Qr.stop(); } catch (e) {}
     html5Qr = null;
+    setCameraControls(false);
     setFeedback("Camera stopped.", "");
   }
 
-  async function doLogin() {
+  async function doSignOut() {
+    if (scanQueue.length > 0) {
+      const ok = window.confirm(
+        `You still have ${scanQueue.length} unsynced scan(s) in the queue. Sign out anyway? Queued scans stay in this browser until synced.`
+      );
+      if (!ok) return;
+    }
+    await stopCamera();
+    sessionToken = "";
+    pendingScan = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    el("confirmCard").classList.add("d-none");
+    el("scannerCard").classList.add("d-none");
+    el("signOutBtn").classList.add("d-none");
+    el("loginCard").classList.remove("d-none");
+    updateSyncBadge();
+  }
+
+  async function doLogin(evt) {
+    if (evt && typeof evt.preventDefault === "function") evt.preventDefault();
     if (!apiInfo.valid) return;
     const pin = el("pinInput").value.trim();
     const label = el("labelInput").value.trim() || "Instructor";
+    const errBox = el("apiErrorBox");
+    errBox.classList.add("d-none");
     if (!pin) return;
-    el("loginBtn").disabled = true;
+
+    const btn = el("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "Signing in...";
     try {
       const res = await postJson(apiInfo.apiUrl, { action: "login", pin, usherName: label });
       if (res && res.ok && res.sessionToken) {
@@ -220,25 +311,26 @@
         el("pinInput").value = "";
         el("loginCard").classList.add("d-none");
         el("scannerCard").classList.remove("d-none");
+        el("signOutBtn").classList.remove("d-none");
         if (res.classTitle) el("classTitle").textContent = res.classTitle;
         applyClassMode(res.classMode || "LECTURE_LAB");
         await refreshSnapshot();
-        flushQueue();
+        flushQueue(false);
       } else {
-        const box = el("apiErrorBox");
-        box.textContent = (res && res.message) || "Invalid PIN.";
-        box.classList.remove("d-none");
+        errBox.textContent = (res && res.message) || "Invalid instructor PIN.";
+        errBox.classList.remove("d-none");
       }
     } catch (err) {
-      const box = el("apiErrorBox");
-      box.textContent = `Connection failed: ${err && err.message ? err.message : err}`;
-      box.classList.remove("d-none");
+      errBox.textContent = `Connection failed: ${err && err.message ? err.message : err}`;
+      errBox.classList.remove("d-none");
     } finally {
-      el("loginBtn").disabled = false;
+      btn.disabled = false;
+      btn.textContent = "Sign in and sync roster";
     }
   }
 
   function init() {
+    initTheme();
     el("sessionDateInput").value = todayIso();
     loadQueue();
     if (!apiInfo.valid) {
@@ -249,7 +341,8 @@
       return;
     }
 
-    el("loginBtn").addEventListener("click", doLogin);
+    el("loginForm").addEventListener("submit", doLogin);
+    el("signOutBtn").addEventListener("click", doSignOut);
     el("btnTypeLec").addEventListener("click", () => selectSessionType("LEC"));
     el("btnTypeLab").addEventListener("click", () => selectSessionType("LAB"));
     document.querySelectorAll("[data-mark]").forEach((btn) => {
@@ -257,7 +350,7 @@
     });
     el("startCamBtn").addEventListener("click", startCamera);
     el("stopCamBtn").addEventListener("click", stopCamera);
-    el("syncNowBtn").addEventListener("click", flushQueue);
+    el("syncNowBtn").addEventListener("click", () => flushQueue(true));
     el("confirmOkBtn").addEventListener("click", () => {
       if (pendingScan) {
         const item = pendingScan;
@@ -271,11 +364,20 @@
       el("confirmCard").classList.add("d-none");
       setFeedback("Scan cancelled.", "");
     });
-    el("manualSubmitBtn").addEventListener("click", () => {
+    el("manualForm").addEventListener("submit", (evt) => {
+      evt.preventDefault();
       const v = el("manualIdInput").value.trim();
       if (!v) return;
       el("manualIdInput").value = "";
       handleIncomingScan(v, true);
+    });
+    el("undoLastBtn").addEventListener("click", () => {
+      if (!scanQueue.length) return;
+      const removed = scanQueue.pop();
+      saveQueue();
+      const st = rosterMap[removed.studentId];
+      const name = st ? st[0] : removed.studentId;
+      setFeedback(`Removed queued scan for ${name}.`, "");
     });
 
     const saved = localStorage.getItem(SESSION_KEY);
@@ -283,11 +385,12 @@
       sessionToken = saved;
       el("loginCard").classList.add("d-none");
       el("scannerCard").classList.remove("d-none");
+      el("signOutBtn").classList.remove("d-none");
       refreshSnapshot();
     }
 
-    setInterval(flushQueue, 5000);
-    window.addEventListener("online", flushQueue);
+    setInterval(() => flushQueue(false), 5000);
+    window.addEventListener("online", () => flushQueue(false));
   }
 
   document.addEventListener("DOMContentLoaded", init);

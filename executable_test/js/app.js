@@ -19,21 +19,31 @@ if (document.readyState === 'loading') {
 
 function onBridgeReady() {
   console.log('CvSU Gen Desktop pywebview ready.');
+  const startupTasks = [];
   if (typeof syncInitialStateWithPython === 'function') {
-    syncInitialStateWithPython();
+    startupTasks.push(Promise.resolve(syncInitialStateWithPython()));
   }
   if (typeof syncUserPreferencesWithNative === 'function') {
-    syncUserPreferencesWithNative();
+    startupTasks.push(Promise.resolve(syncUserPreferencesWithNative()));
   }
   if (typeof loadWorkspaceListUI === 'function') {
-    loadWorkspaceListUI();
+    startupTasks.push(
+      Promise.resolve(loadWorkspaceListUI()).then(() => {
+        if (typeof restoreLastSessionOnStartup === 'function') {
+          return restoreLastSessionOnStartup();
+        }
+      })
+    );
+  } else if (typeof restoreLastSessionOnStartup === 'function') {
+    startupTasks.push(Promise.resolve(restoreLastSessionOnStartup()));
   }
   if (typeof loadTemplateSetsUI === 'function') {
-    loadTemplateSetsUI();
+    startupTasks.push(Promise.resolve(loadTemplateSetsUI()));
   }
   if (typeof loadCustomTemplatesUI === 'function') {
-    loadCustomTemplatesUI();
+    startupTasks.push(Promise.resolve(loadCustomTemplatesUI()));
   }
+  Promise.allSettled(startupTasks);
 }
 
 if (window.bridgeReadyPromise) {

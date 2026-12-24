@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="description" content="CvSU CEIT Grade Portal for viewing class standings, personal grade breakdowns, and signing required CEIT forms and attendance records." />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#064e3b" />
+  <!-- Note: GitHub Pages static hosting cannot emit HTTP frame-ancestors headers; app.js applies a frame-busting guard. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'self'; form-action 'self';" />
+  <title>CvSU Grade Consultation Portal</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23064E3B'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='15' fill='%23FBBF24'%3EC%3C/text%3E%3C/svg%3E" />
+  <link href="./styles.css" rel="stylesheet" type="text/css" />
+  <script src="./js/theme-init.js"></script>
+</head>
+<body class="min-h-screen bg-base-300 text-base-content" data-event="none">
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+
+  <div class="relative z-10 max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <header class="card bg-base-100 portal-card shadow-lg overflow-hidden">
+      <div class="event-strip px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs min-h-[2.75rem]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="inline-grid *:[grid-area:1/1] shrink-0" aria-hidden="true">
+            <span id="connDotPing" class="status status-warning animate-ping motion-reduce:animate-none"></span>
+            <span id="connDotCore" class="status status-warning"></span>
+          </span>
+          <span id="connStatusSr" class="sr-only" role="status" aria-live="polite">Connecting</span>
+          <span id="connStatusLabel" class="hidden font-mono text-xs opacity-75 whitespace-nowrap shrink-0">Connecting...</span>
+          <span class="font-bold uppercase tracking-widest text-success whitespace-nowrap shrink-0">Grade Portal</span>
+          <span class="opacity-50 shrink-0">|</span>
+          <span id="eventBadge" class="truncate font-mono font-semibold tabular-nums">AY 2026-2027</span>
+        </div>
+        <div class="flex flex-nowrap items-center gap-1.5 shrink-0">
+          <button type="button" id="themeToggleBtn" class="btn btn-xs portal-btn text-xs whitespace-nowrap" aria-pressed="true" title="Toggle Light and Dark Theme">
+            Theme: Dark
+          </button>
+          <button type="button" id="effectsToggleBtn" class="hidden btn btn-xs portal-btn text-xs whitespace-nowrap" aria-pressed="true">
+            Snow: On
+          </button>
+        </div>
+      </div>
+
+      <div id="customTenantNotice" class="hidden px-4 sm:px-6 py-1.5 bg-info/10 border-b border-dashed border-current/15 text-xs text-info"></div>
+
+      <div class="px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-h-[4.25rem]">
+        <div class="min-w-0">
+          <h1 id="navTitle" class="text-lg sm:text-xl font-bold tracking-tight truncate">CvSU Grade Consultation Portal</h1>
+          <p id="navSubtitle" class="text-xs opacity-80 truncate">Class Standing, Personal Grades &amp; CEIT Forms</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <span id="sessionBadge" class="hidden badge badge-success badge-soft font-mono text-xs font-bold whitespace-nowrap tabular-nums"></span>
+          <span id="studentSessionTimer" class="hidden badge badge-ghost font-mono text-xs whitespace-nowrap tabular-nums" title="Remaining session time"></span>
+          <button type="button" id="openChangePinBtn" class="hidden btn btn-sm portal-btn text-xs">
+            Change PIN
+          </button>
+          <button type="button" id="openSignInHdrBtn" class="hidden btn btn-sm btn-success text-xs font-bold">
+            Sign In
+          </button>
+          <button type="button" id="openLoginBtn" class="hidden btn btn-sm portal-btn text-xs">
+            Sign Up
+          </button>
+          <button type="button" id="logoutBtn" class="hidden btn btn-sm portal-btn text-xs">
+            Sign Out
+          </button>
+        </div>
+      </div>
+
+      <div id="mainTabBar" class="hidden px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-current/15 pt-3">
+        <div role="tablist" aria-label="Portal sections" class="flex flex-wrap gap-1.5 w-full sm:w-auto">
+          <button type="button" role="tab" id="tabPublic" aria-controls="viewPublic" aria-selected="false" tabindex="-1" data-switch-view="public" class="hidden btn btn-xs sm:btn-sm text-xs portal-btn">
+            Board
+          </button>
+          <button type="button" role="tab" id="tabGrades" aria-controls="viewGrades" aria-selected="true" tabindex="0" data-switch-view="grades" class="btn btn-xs sm:btn-sm text-xs btn-neutral">
+            My Grades
+          </button>
+          <button type="button" role="tab" id="tabSigning" aria-controls="viewSigning" aria-selected="false" tabindex="-1" data-switch-view="signing" class="btn btn-xs sm:btn-sm text-xs portal-btn">
+            Sign Docs
+          </button>
+          <button type="button" role="tab" id="tabAdmin" aria-controls="viewAdmin" aria-selected="false" tabindex="-1" data-switch-view="admin" class="hidden btn btn-xs sm:btn-sm text-xs btn-warning">
+            Admin
+          </button>
+        </div>
+        <div class="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto text-xs opacity-80">
+          <span id="lastUpdatedLabel" class="font-mono tabular-nums min-w-[78px] text-right">Connecting...</span>
+          <button type="button" id="refreshBoardBtn" class="btn btn-xs portal-btn text-xs min-w-[72px]">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div id="eventCallout" class="hidden px-4 sm:px-6 py-2.5 border-t border-dashed border-current/15 bg-success/5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <span id="eventCalloutTitle" class="font-mono uppercase tracking-widest text-success font-bold"></span>
+        <span id="eventCalloutText" class="opacity-85"></span>
+      </div>
+    </header>
+
+    <main id="mainContent" class="space-y-5">
+
+    <div id="printDocMeta" class="print-only text-xs font-mono border-b border-current/25 pb-2 mb-3"></div>
+
+    <div id="globalAlert" class="hidden alert text-xs flex items-center justify-between gap-2" role="alert">
+      <span id="globalAlertText"></span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="globalAlertRetryBtn" class="hidden btn btn-xs portal-btn font-semibold">Retry</button>
+        <button type="button" id="dismissGlobalAlertBtn" class="btn btn-xs btn-ghost" aria-label="Dismiss notice">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Public Board View -->
+    <section id="viewPublic" role="tabpanel" aria-labelledby="tabPublic" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card bg-base-100 portal-card shadow-sm p-4">
+          <div class="text-xs font-mono uppercase tracking-widest opacity-75">Students</div>
+          <div class="text-2xl sm:text-3xl font-mono font-bold mt-1" id="statTotal">0</div>
+          <div class="text-xs font-mono opacity-75 mt-0.5">Posted records</div>
+        </div>
+        <div class="card bg-base-100 portal-card shadow-sm p-4">
+          <div class="text-xs font-mono uppercase tracking-widest text-success">Passed</div>
+          <div class="text-2xl sm:text-3xl font-mono font-bold text-success mt-1" id="statPassed">0</div>
+          <div class="text-xs font-mono opacity-75 mt-0.5" id="statPassRate">0% pass rate</div>
+        </div>
+        <div class="card bg-base-100 portal-card shadow-sm p-4">
+          <div class="text-xs font-mono uppercase tracking-widest opacity-75">Sections</div>
+          <div class="text-2xl sm:text-3xl font-mono font-bold mt-1" id="statSections">0</div>
+          <div class="text-xs font-mono opacity-75 mt-0.5">Active classes</div>
+        </div>
+        <div class="card bg-base-100 portal-card shadow-sm p-4">
+          <div class="text-xs font-mono uppercase tracking-widest text-warning">Signed</div>
+          <div class="text-2xl sm:text-3xl font-mono font-bold text-warning mt-1" id="statSigned">0</div>
+          <div class="text-xs font-mono opacity-75 mt-0.5">Completed entries</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div id="publicDistCard" class="card bg-base-100 portal-card shadow-sm overflow-hidden lg:col-span-1">
+          <div class="px-4 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+            <h2 class="text-xs font-mono font-bold uppercase tracking-widest">Grade Distribution</h2>
+          </div>
+          <div id="distributionList" class="p-4 space-y-3 text-sm min-h-[120px]">
+            <div class="flex items-center gap-2 font-mono text-xs opacity-75">
+              <span class="loading loading-spinner loading-xs"></span> Loading distribution...
+            </div>
+          </div>
+        </div>
+
+        <div id="publicStandingCard" class="card bg-base-100 portal-card shadow-sm overflow-hidden lg:col-span-2">
+          <div class="px-4 py-3 border-b border-dashed border-current/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 class="text-xs font-mono font-bold uppercase tracking-widest">Class Standing</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="aliasSearch" type="search" aria-label="Search by student code" class="input input-xs input-bordered font-mono flex-1 sm:flex-none sm:w-40 min-w-[120px]" placeholder="Search code..." />
+              <select id="sectionFilter" aria-label="Filter by section" class="select select-xs select-bordered font-mono min-w-[118px] sm:hidden">
+                <option value="">All Sections</option>
+              </select>
+              <select id="pageSizeSelect" aria-label="Rows per page" class="select select-xs select-bordered font-mono min-w-[96px]">
+                <option value="25" selected>25 / page</option>
+                <option value="50">50 / page</option>
+                <option value="0">All</option>
+              </select>
+            </div>
+          </div>
+          <div id="sectionPills" class="px-4 pt-3 flex flex-wrap gap-1.5 min-h-[36px]"></div>
+          <div class="overflow-x-auto p-2 sm:p-4 min-h-[120px]">
+            <table class="table table-zebra table-sm">
+              <thead>
+                <tr class="font-mono text-xs uppercase tracking-wider text-base-content">
+                  <th id="thSort_aliasCode" aria-sort="ascending"><button type="button" data-sort-key="aliasCode" class="link link-hover uppercase">Code <span id="sortInd_aliasCode" aria-hidden="true">^</span></button></th>
+                  <th id="thSort_section" aria-sort="none"><button type="button" data-sort-key="section" class="link link-hover uppercase">Section <span id="sortInd_section" aria-hidden="true"></span></button></th>
+                  <th>Course</th>
+                  <th id="thSort_transmuted" aria-sort="none"><button type="button" data-sort-key="transmuted" class="link link-hover uppercase">Grade <span id="sortInd_transmuted" aria-hidden="true"></span></button></th>
+                  <th>Remarks</th>
+                  <th id="thSort_docsSigned" aria-sort="none" class="text-right"><button type="button" data-sort-key="docsSigned" class="link link-hover uppercase">Signed <span id="sortInd_docsSigned" aria-hidden="true"></span></button></th>
+                </tr>
+              </thead>
+              <tbody id="publicTableBody">
+                <tr><td colspan="6" class="text-center font-mono text-xs opacity-75 py-8">Loading records...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="paginationBar" class="px-4 pb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span id="paginationInfo" class="opacity-80">Showing 0 of 0</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="prevPageBtn" class="btn btn-xs portal-btn font-mono">Prev</button>
+              <span id="pageIndicator" class="px-2">1 / 1</span>
+              <button type="button" id="nextPageBtn" class="btn btn-xs portal-btn font-mono">Next</button>
+            </div>
+          </div>
+          <div class="sm:hidden px-4 pb-2 text-xs font-mono opacity-75 text-right">Swipe table to view more</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- My Grades View -->
+    <section id="viewGrades" role="tabpanel" aria-labelledby="tabGrades" class="space-y-5">
+      <div id="gradesLockedCard" class="card bg-base-100 portal-card shadow-sm overflow-hidden max-w-md mx-auto">
+        <h2 class="px-5 py-3 border-b border-dashed border-current/20 text-xs uppercase tracking-widest font-bold">
+          Student Sign In
+        </h2>
+        <div class="p-5 sm:p-6 space-y-4">
+          <p class="text-sm opacity-85 leading-relaxed">
+            Sign in with your Student Number and 6-digit PIN to view your personal grade breakdown and sign your CEIT forms.
+          </p>
+          <div id="inlineLoginError" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+          <form id="formInlineLogin" class="space-y-3">
+            <label class="form-control w-full">
+              <span class="label-text text-xs uppercase font-medium opacity-80">Student Number</span>
+              <input id="inlineLoginSn" name="studentNumber" type="text" required class="input input-sm input-bordered font-mono tabular-nums w-full mt-1" placeholder="202600001" autocomplete="username" />
+            </label>
+            <label class="form-control w-full">
+              <span class="label-text text-xs uppercase font-medium opacity-80">6-Digit PIN</span>
+              <div class="join w-full mt-1">
+                <input id="inlineLoginPin" name="pin" type="password" inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}" title="Enter exactly 6 digits (0-9)" required class="input input-sm input-bordered font-mono tabular-nums join-item w-full" placeholder="Enter 6-digit PIN" autocomplete="current-password" />
+                <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="inlineLoginPin" aria-pressed="false">Show</button>
+              </div>
+            </label>
+            <button type="submit" id="submitInlineLoginBtn" class="btn btn-sm btn-success text-xs font-bold w-full mt-3">
+              Sign In
+            </button>
+          </form>
+          <div class="flex items-center justify-between pt-2 border-t border-dashed border-current/15 text-xs">
+            <button type="button" class="link link-hover" data-open-auth="signup">First-Time Sign Up</button>
+            <button type="button" class="link link-hover" data-open-auth="reset">Forgot PIN?</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="gradesUnlockedArea" class="hidden space-y-4">
+        <div id="gradesGateCard" class="hidden bg-base-100 portal-card rounded-box border border-warning/40 bg-warning/5 shadow-sm overflow-hidden">
+          <h2 class="px-5 py-3 border-b border-dashed border-current/20 text-xs uppercase tracking-widest font-bold text-warning">
+            Step 1 of 2: Form Signing Required
+          </h2>
+          <div class="p-5 sm:p-6 space-y-3">
+            <p class="text-sm">
+              Please save your signature and sign your required CEIT forms and attendance dates first. Your full grade breakdown will unlock immediately afterward.
+            </p>
+            <button type="button" class="btn btn-sm btn-success font-mono text-xs font-bold" data-switch-view="signing">
+              Go to Sign Docs
+            </button>
+          </div>
+        </div>
+
+        <div id="gradesContentArea" class="space-y-4">
+          <div class="card bg-base-100 portal-card shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-dashed border-current/20 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-xs font-mono uppercase tracking-widest font-bold">My Grade Breakdown</h2>
+                <div class="text-xs font-mono opacity-80 mt-0.5" id="studentIdentityLine"></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 no-print">
+                <button type="button" id="gradeInquiryBtn" class="hidden btn btn-sm portal-btn font-mono text-xs">Ask About Grade</button>
+                <button type="button" id="printGradesBtn" class="btn btn-sm portal-btn font-mono text-xs">Print Grade Summary</button>
+                <button type="button" class="btn btn-sm btn-success font-mono text-xs font-bold" data-switch-view="signing">
+                  View Signed Forms
+                </button>
+              </div>
+            </div>
+            <div id="personalGradesCards" class="sm:hidden p-3 space-y-2.5"></div>
+            <div class="hidden sm:block overflow-x-auto p-3 sm:p-4">
+              <table class="table table-sm">
+                <thead>
+                  <tr class="text-xs uppercase tracking-wider text-base-content">
+                    <th>Course</th>
+                    <th>Section</th>
+                    <th>Lec</th>
+                    <th>Lab</th>
+                    <th>Midterm</th>
+                    <th>Finals</th>
+                    <th>Average (%)</th>
+                    <th>Final Grade</th>
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody id="personalGradesBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="gradeExplainArea" class="space-y-4"></div>
+
+          <div class="collapse collapse-arrow bg-base-100 portal-card rounded-box no-print">
+            <input type="checkbox" id="wiCollapseToggle" aria-label="Open What-If Grade Calculator" />
+            <div class="collapse-title text-xs font-mono font-bold uppercase tracking-wider">
+              What-If Grade Calculator
+            </div>
+            <div class="collapse-content space-y-3">
+              <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                <select id="wiCourseSelect" aria-label="Select course for What-If calculator" class="hidden select select-xs select-bordered font-mono"></select>
+                <label class="flex items-center gap-1.5">
+                  <span class="opacity-80">Target Grade:</span>
+                  <select id="wiTargetGrade" aria-label="Target final grade" class="select select-xs select-bordered font-mono">
+                    <option value="">None (Simulate)</option>
+                    <option value="1.00">1.00 (96.7%+)</option>
+                    <option value="1.25">1.25 (93.4%+)</option>
+                    <option value="1.50">1.50 (90.1%+)</option>
+                    <option value="1.75">1.75 (86.7%+)</option>
+                    <option value="2.00">2.00 (83.4%+)</option>
+                    <option value="2.25">2.25 (80.1%+)</option>
+                    <option value="2.50">2.50 (76.7%+)</option>
+                    <option value="2.75">2.75 (73.4%+)</option>
+                    <option value="3.00">3.00 (70.0%+)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-xs">
+                <label class="form-control">
+                  <span class="label-text text-xs opacity-80">Lecture Score (0-100)</span>
+                  <input id="wiLec" type="number" min="0" max="100" step="0.1" class="input input-xs input-bordered mt-1" placeholder="e.g. 88" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs opacity-80">Laboratory Score (0-100)</span>
+                  <input id="wiLab" type="number" min="0" max="100" step="0.1" class="input input-xs input-bordered mt-1" placeholder="e.g. 92" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs opacity-80">Lecture Weight (%)</span>
+                  <input id="wiLecWeight" type="number" min="0" max="100" step="5" value="60" class="input input-xs input-bordered mt-1" />
+                </label>
+              </div>
+              <div id="wiResult" role="status" aria-live="polite" class="p-2.5 rounded bg-base-200 font-mono text-xs font-semibold">Enter Lecture and Laboratory scores to simulate your final grade.</div>
+            </div>
+          </div>
+
+          <div class="collapse collapse-arrow bg-base-100 portal-card rounded-box no-print">
+            <input type="checkbox" id="scaleCollapseToggle" aria-label="View CvSU Grading Scale Reference" />
+            <div class="collapse-title text-xs font-mono font-bold uppercase tracking-wider">
+              CvSU Grading Scale Reference
+            </div>
+            <div class="collapse-content">
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono text-xs">
+                <div class="p-2 rounded bg-base-200"><strong>1.00</strong> · 96.7–100</div>
+                <div class="p-2 rounded bg-base-200"><strong>1.25</strong> · 93.4–96.6</div>
+                <div class="p-2 rounded bg-base-200"><strong>1.50</strong> · 90.1–93.3</div>
+                <div class="p-2 rounded bg-base-200"><strong>1.75</strong> · 86.7–90.0</div>
+                <div class="p-2 rounded bg-base-200"><strong>2.00</strong> · 83.4–86.6</div>
+                <div class="p-2 rounded bg-base-200"><strong>2.25</strong> · 80.1–83.3</div>
+                <div class="p-2 rounded bg-base-200"><strong>2.50</strong> · 76.7–80.0</div>
+                <div class="p-2 rounded bg-base-200"><strong>2.75</strong> · 73.4–76.6</div>
+                <div class="p-2 rounded bg-base-200"><strong>3.00</strong> · 70.0–73.3 · Passed</div>
+                <div class="p-2 rounded bg-base-200"><strong>4.00</strong> · 50.0–69.9 · Conditional</div>
+                <div class="p-2 rounded bg-base-200"><strong>5.00</strong> · Below 50 · Failed</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sign Docs View -->
+    <section id="viewSigning" role="tabpanel" aria-labelledby="tabSigning" class="hidden space-y-5">
+      <div id="signingLockedCard" class="bg-base-100 portal-card rounded-box shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-dashed border-current/20 text-xs uppercase tracking-widest font-bold">
+          CEIT Forms &amp; Attendance
+        </div>
+        <div class="p-6 flex flex-col items-center text-center py-10 space-y-3">
+          <h2 class="text-lg font-bold">Sign Your Required Forms</h2>
+          <p class="opacity-80 max-w-md text-sm">
+            Sign in first, then draw or upload your signature to sign your CEIT forms and attendance dates.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn btn-sm btn-success text-xs font-bold" data-open-auth="login">Sign In</button>
+            <button type="button" class="btn btn-sm portal-btn text-xs" data-open-auth="signup">First-Time Sign Up</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="signingUnlockedArea" class="hidden space-y-5">
+        <div id="signingStepBanner" class="hidden alert bg-warning/10 border border-warning/40 rounded-box shadow-sm py-3 px-4">
+          <div class="text-xs sm:text-sm">
+            <span class="text-xs uppercase tracking-widest text-warning font-bold mr-2">Step 1 of 2</span>
+            Save your signature and click <strong>Save &amp; Sign All</strong> below to unlock your full grade breakdown.
+          </div>
+        </div>
+
+        <div class="bg-base-100 portal-card rounded-box border border-success/35 shadow-sm p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <div class="text-xs uppercase tracking-widest text-success font-bold">Signing Progress</div>
+              <div id="signingProgressSummary" class="text-sm font-mono tabular-nums font-semibold">0 / 0 forms signed</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="printReceiptBtn" class="btn btn-xs portal-btn no-print">Print Receipt</button>
+              <span id="sigStatusBadge" class="badge badge-warning badge-soft text-xs font-bold uppercase">Signature Needed</span>
+            </div>
+          </div>
+          <progress id="signingProgressBar" class="progress progress-success w-full h-2" value="0" max="100" aria-label="Form signing progress"></progress>
+        </div>
+
+        <div class="bg-base-100 portal-card rounded-box shadow-sm overflow-hidden">
+          <h2 class="px-5 py-3 border-b border-dashed border-current/20 text-xs uppercase tracking-widest font-bold">
+            Signature &amp; Form Authorization
+          </h2>
+          <div class="p-4 sm:p-6 space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              <div class="space-y-3 no-print">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs uppercase tracking-wider font-medium opacity-80">Draw Signature or Upload Image</span>
+                  <div id="sigPenWidthGroup" class="join" role="group" aria-label="Pen thickness">
+                    <button type="button" data-pen="1.8" aria-pressed="false" class="btn btn-xs portal-btn join-item">Fine</button>
+                    <button type="button" data-pen="2.6" aria-pressed="true" class="btn btn-xs btn-neutral join-item">Medium</button>
+                    <button type="button" data-pen="3.8" aria-pressed="false" class="btn btn-xs portal-btn join-item">Bold</button>
+                  </div>
+                </div>
+                <div class="border border-base-300 rounded-box bg-white p-2">
+                  <canvas id="sigCanvas" width="460" height="160" class="w-full aspect-[23/8] touch-none cursor-crosshair" aria-label="Signature drawing pad"></canvas>
+                </div>
+                <p id="sigUploadHint" class="text-xs opacity-80">On a keyboard or screen reader, use Upload Image (PNG or JPEG, max 2 MB).</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="sigUndoBtn" class="btn btn-xs portal-btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+                  <button type="button" id="sigRedoBtn" class="btn btn-xs portal-btn" title="Redo (Ctrl+Y)" disabled>Redo</button>
+                  <button type="button" id="sigClearBtn" class="btn btn-xs portal-btn">Clear</button>
+                  <label class="btn btn-xs portal-btn focus-within:outline focus-within:outline-2 focus-within:outline-[var(--event-accent,#10b981)]">
+                    Upload Image
+                    <input id="sigFileInput" type="file" accept="image/png,image/jpeg" class="sr-only" aria-describedby="sigUploadHint" />
+                  </label>
+                </div>
+                <div id="sigPaperCleanupRow" class="hidden space-y-2 pt-1">
+                  <label class="label touch-check-label cursor-pointer justify-start gap-2 text-xs p-0">
+                    <input id="sigRemoveWhite" type="checkbox" class="checkbox checkbox-xs checkbox-success" checked />
+                    <span>Remove white background</span>
+                  </label>
+                  <label class="flex items-center gap-2 text-xs opacity-80">
+                    <span class="whitespace-nowrap">Paper cleanup:</span>
+                    <input id="sigWhiteThreshold" type="range" min="180" max="250" value="230" class="range range-xs range-success flex-1" aria-label="Paper cleanup threshold" />
+                    <span id="sigWhiteThresholdVal" class="font-mono tabular-nums w-7 text-right">230</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <div class="text-xs uppercase tracking-wider font-medium opacity-80">Signature Preview</div>
+                <div class="border border-dashed border-current/25 rounded-box p-3 min-h-32 flex items-center justify-center bg-white text-slate-600 text-center">
+                  <img id="sigPreviewImg" alt="Signature preview" class="max-h-28 hidden" />
+                  <span id="sigPreviewEmpty" class="text-xs">Draw or upload your signature to preview.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="collapse collapse-arrow pt-2 border-t border-dashed border-current/15">
+              <input type="checkbox" id="reviewAccordionToggle" aria-label="Review individual forms and attendance dates" />
+              <div class="collapse-title text-xs font-bold uppercase tracking-wider">
+                Review Individual Forms &amp; Attendance Dates
+              </div>
+              <div class="collapse-content space-y-4">
+                <p class="text-xs opacity-80 no-print">
+                  Uncheck any class date you did not attend before clicking <strong>Save &amp; Sign All</strong>.
+                </p>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider opacity-80 mb-2">CEIT Forms</h3>
+                    <div id="ceitChecklist" class="space-y-1.5"></div>
+                  </div>
+                  <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider opacity-80 mb-2">Class Attendance</h3>
+                    <div id="attendanceChecklist" class="space-y-2"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-3 pt-4 border-t border-dashed border-current/15">
+              <div id="signConsentBox" class="text-xs leading-relaxed space-y-1.5">
+                <div id="signConsentText">
+                  I authorize my signature on the
+                  <strong id="eligibleCountInline" class="tabular-nums">0</strong> selected CEIT forms and class attendance dates.
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-dashed border-current/15">
+                  <span id="signConsentSummary" class="opacity-85"></span>
+                  <button type="button" id="editSignDatesBtn" class="link link-hover font-semibold whitespace-nowrap no-print">Edit dates</button>
+                </div>
+              </div>
+
+              <div id="sigFeedback" class="hidden alert text-xs py-2" role="alert"></div>
+              <p id="signNeedSigHint" class="hidden text-xs opacity-80 no-print">Draw or upload your signature above to enable signing.</p>
+
+              <div id="signAllCompletedBar" class="hidden alert alert-success py-2.5 flex flex-wrap items-center justify-between gap-2 no-print">
+                <span class="text-xs font-bold">All eligible forms signed.</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" class="btn btn-xs btn-success font-bold" data-switch-view="grades">View My Grades</button>
+                  <button type="button" id="printReceiptBtn2" class="btn btn-xs portal-btn">Print Receipt</button>
+                </div>
+              </div>
+
+              <div id="signActionStickyBar" class="sticky bottom-2 z-20 bg-base-100/95 py-2.5 px-2 -mx-2 border-t border-dashed border-current/15 shadow-md sm:static sm:bg-transparent sm:p-0 sm:mx-0 sm:border-0 sm:shadow-none flex flex-wrap gap-2 no-print">
+                <label id="attReviewConfirmWrap" class="hidden touch-check-label w-full items-start gap-2 text-xs cursor-pointer"><input id="attReviewConfirmCb" type="checkbox" class="checkbox checkbox-sm checkbox-success mt-0.5 shrink-0" /><span>I have reviewed the attendance dates above and unchecked any dates I was absent.</span></label>
+                <button type="button" id="signAllBtn" class="btn btn-success text-xs font-bold flex-1">
+                  Save &amp; Sign All (<span id="signAllBtnCount" class="font-mono tabular-nums">0</span>)
+                </button>
+                <button type="button" id="saveSigOnlyBtn" class="btn portal-btn text-xs" disabled>
+                  Save Signature Only
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instructor Admin View (mounted lazily on admin unlock to keep initial mobile DOM lean) -->
+    <div id="adminWorkspaceMount"></div>
+    <template id="adminWorkspaceTpl">
+    <section id="viewAdmin" role="tabpanel" aria-labelledby="tabAdmin" class="hidden space-y-5">
+      <div class="bg-base-100 portal-card rounded-box shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-dashed border-current/20 flex flex-wrap items-center justify-between gap-2 bg-warning/10">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-widest text-warning">Instructor Admin</h2>
+            <span id="adminSessionTimer" class="hidden badge badge-info badge-soft font-mono text-xs tabular-nums"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="adminQuotaBadge" class="badge badge-info badge-soft font-mono text-xs">Email Quota: --</span>
+            <button type="button" id="admExportCsvBtn" class="btn btn-xs portal-btn font-mono">Export Progress CSV</button>
+            <button type="button" id="admRefreshOverviewBtn" class="btn btn-xs portal-btn font-mono">Refresh</button>
+            <button type="button" id="admLockBtn" class="btn btn-xs portal-btn font-mono">Lock</button>
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-6 space-y-5">
+          <div id="adminExpiryBanner" class="hidden alert alert-warning font-mono text-xs py-2 flex flex-wrap items-center justify-between gap-2" role="alert">
+            <span id="adminExpiryBannerText">Admin session expires soon.</span>
+            <button type="button" id="admReunlockBannerBtn" class="btn btn-xs btn-neutral font-mono">Re-unlock Now</button>
+          </div>
+
+          <!-- 5 Admin Sub-Tabs -->
+          <div role="tablist" aria-label="Instructor Admin sections" class="flex flex-wrap gap-1.5 pb-3 border-b border-dashed border-current/15">
+            <button type="button" role="tab" id="admTab_overview" aria-controls="admPanel_overview" aria-selected="true" tabindex="0" data-adm-tab="overview" class="btn btn-xs sm:btn-sm btn-neutral font-mono">Overview &amp; Rosters</button>
+            <button type="button" role="tab" id="admTab_importStamp" aria-controls="admPanel_importStamp" aria-selected="false" tabindex="-1" data-adm-tab="importStamp" class="btn btn-xs sm:btn-sm portal-btn font-mono">Import &amp; Stamp</button>
+            <button type="button" role="tab" id="admTab_studentsDates" aria-controls="admPanel_studentsDates" aria-selected="false" tabindex="-1" data-adm-tab="studentsDates" class="btn btn-xs sm:btn-sm portal-btn font-mono">Students &amp; Dates</button>
+            <button type="button" role="tab" id="admTab_inquiriesFeedback" aria-controls="admPanel_inquiriesFeedback" aria-selected="false" tabindex="-1" data-adm-tab="inquiriesFeedback" class="btn btn-xs sm:btn-sm portal-btn font-mono">Inquiries &amp; Feedback <span id="admTabFeedbackBadge" class="hidden badge badge-xs badge-warning ml-1">0</span></button>
+            <button type="button" role="tab" id="admTab_settingsLogs" aria-controls="admPanel_settingsLogs" aria-selected="false" tabindex="-1" data-adm-tab="settingsLogs" class="btn btn-xs sm:btn-sm portal-btn font-mono">Settings &amp; Logs</button>
+          </div>
+
+          <!-- Sub-Tab 1: Overview & Rosters -->
+          <div id="admPanel_overview" role="tabpanel" aria-labelledby="admTab_overview" class="space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-2">
+            <button type="button" data-adm-scroll="adminSectionsTableWrap" aria-label="Registered students - scroll to section table" title="View section breakdown" class="cursor-pointer text-left p-3 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors">
+              <div class="flex items-center justify-between text-xs uppercase opacity-80"><span>Registered</span><svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg></div>
+              <div class="text-xl font-bold tabular-nums" id="admTotal">0</div>
+            </button>
+            <button type="button" data-adm-scroll="adminSectionsTableWrap" aria-label="Activated accounts - scroll to section table" title="View section breakdown" class="cursor-pointer text-left p-3 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors">
+              <div class="flex items-center justify-between text-xs uppercase opacity-80"><span>Activated</span><svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg></div>
+              <div class="text-xl font-bold text-info tabular-nums" id="admActivated">0</div>
+            </button>
+            <button type="button" data-adm-tab="importStamp" aria-label="Saved signatures - open Import and Stamp" title="Open Import &amp; Stamp" class="cursor-pointer text-left p-3 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors">
+              <div class="flex items-center justify-between text-xs uppercase opacity-80"><span>Signatures</span><svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg></div>
+              <div class="text-xl font-bold text-success tabular-nums" id="admSigned">0</div>
+            </button>
+            <button type="button" data-adm-tab="importStamp" aria-label="Pending stamp - open Import and Stamp" title="Open Import &amp; Stamp" class="cursor-pointer text-left p-3 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors">
+              <div class="flex items-center justify-between text-xs uppercase opacity-80"><span>Pending Stamp</span><svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg></div>
+              <div class="text-xl font-bold text-warning tabular-nums" id="admApproved">0</div>
+            </button>
+            <button type="button" data-adm-tab="importStamp" aria-label="Stamped forms - open Import and Stamp" title="Open Import &amp; Stamp" class="cursor-pointer text-left p-3 rounded-lg bg-base-200/50 hover:bg-base-200 transition-colors">
+              <div class="flex items-center justify-between text-xs uppercase opacity-80"><span>Stamped</span><svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg></div>
+              <div class="text-xl font-bold text-success tabular-nums" id="admStamped">0</div>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div id="adminSectionsTableWrap" class="overflow-x-auto lg:col-span-2">
+              <table class="table table-sm text-xs font-mono">
+                <thead>
+                  <tr class="uppercase text-base-content">
+                    <th>Section</th>
+                    <th>Students</th>
+                    <th>Activated</th>
+                    <th>Signatures</th>
+                    <th>Pending</th>
+                    <th>Stamped</th>
+                    <th class="text-right">Roster</th>
+                  </tr>
+                </thead>
+                <tbody id="adminSectionsBody"></tbody>
+              </table>
+            </div>
+            <div class="pt-4 border-t border-dashed border-current/15 lg:pt-0 lg:border-t-0 lg:pl-4 lg:border-l space-y-2">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider opacity-85">Class Grade Distribution</div>
+              <div id="adminDistList" class="space-y-2 text-xs font-mono">
+                <span class="opacity-70">No grades imported yet.</span>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <!-- Sub-Tab 2: Import & Stamp -->
+          <div id="admPanel_importStamp" role="tabpanel" aria-labelledby="admTab_importStamp" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="space-y-3">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider text-success">1. Import Class Folder</div>
+              <p class="text-xs opacity-85">
+                Select your local class folder to import grading sheets, rosters, and attendance dates into the Google Sheet.
+                <span class="block mt-1 opacity-80 font-mono">Expected subfolders: Grades/, CEIT_Forms/, Attendance/</span>
+              </p>
+              <label class="form-control w-full">
+                <span class="label-text text-xs font-mono uppercase opacity-80">Import Mode</span>
+                <select id="admImportMode" aria-label="Import mode" class="select select-xs select-bordered font-mono w-full mt-1">
+                  <option value="append">Add New Students &amp; Update Grades</option>
+                  <option value="upsertGradesOnly">Update Grades Only (Keep Students &amp; PINs)</option>
+                  <option value="replaceAll">Replace All Sheet Data (Fresh Term)</option>
+                </select>
+              </label>
+              <div id="admImportReplaceWarn" class="hidden alert alert-error text-xs py-2" role="alert">Warning: Replace All wipes existing student records, grades, and saved signatures before importing.</div>
+              <label class="label touch-check-label cursor-pointer justify-start gap-2 text-xs font-mono">
+                <input id="admGenPinsCb" type="checkbox" class="checkbox checkbox-xs checkbox-success" />
+                <span>Generate 6-digit PIN handout CSV</span>
+              </label>
+              <input id="admImportFolder" aria-label="Select class folder to import" type="file" webkitdirectory multiple class="file-input file-input-xs file-input-bordered w-full" />
+              <p class="text-xs opacity-70">Folder selection requires a desktop browser (Chrome, Edge, or Firefox).</p>
+              <progress id="admImportProgress" class="hidden progress progress-success w-full h-2" value="0" max="1" aria-label="Folder import progress"></progress>
+              <div id="admImportStatus" class="text-xs font-mono opacity-85" role="status" aria-live="polite"></div>
+              <button type="button" id="admRunImportBtn" class="btn btn-sm btn-success font-mono text-xs font-bold w-full">
+                Import to Google Sheet
+              </button>
+            </div>
+
+            <div class="space-y-3 pt-4 border-t border-dashed border-current/15 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider text-info">2. Stamp Signed Forms</div>
+              <p class="text-xs opacity-85">
+                Select your local class folder to embed saved signatures into CEIT and attendance Word files and download a ZIP.
+                <span class="block mt-1 opacity-80 font-mono">Expected subfolders: CEIT_Forms/, Attendance/</span>
+              </p>
+              <label class="form-control w-full">
+                <span class="label-text text-xs font-mono uppercase opacity-80">Section Scope</span>
+                <select id="admStampSection" aria-label="Section scope for stamping" class="select select-xs select-bordered font-mono w-full mt-1">
+                  <option value="">All Sections</option>
+                </select>
+              </label>
+              <input id="admStampFolder" aria-label="Select class folder to stamp" type="file" webkitdirectory multiple class="file-input file-input-xs file-input-bordered w-full" />
+              <p class="text-xs opacity-70">Folder selection requires a desktop browser (Chrome, Edge, or Firefox).</p>
+              <progress id="admStampProgress" class="hidden progress progress-info w-full h-2" value="0" max="100" aria-label="Form stamping progress"></progress>
+              <div id="admStampStatus" class="text-xs font-mono opacity-85" role="status" aria-live="polite"></div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="admRunStampBtn" class="btn btn-sm btn-info font-mono text-xs font-bold flex-1">
+                  Stamp &amp; Download ZIP
+                </button>
+                <button type="button" id="admRetryMarkStampedBtn" class="hidden btn btn-sm btn-warning font-mono text-xs font-bold">
+                  Retry Mark Stamped
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Tab 3: Students & Dates -->
+          <div id="admPanel_studentsDates" role="tabpanel" aria-labelledby="admTab_studentsDates" class="hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="space-y-3 lg:col-span-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-mono text-xs font-bold uppercase tracking-wider">Class Dates (Active / No-Class)</div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="admAttSection" aria-label="Select section for attendance dates" class="select select-xs select-bordered font-mono">
+                    <option value="">Select section...</option>
+                  </select>
+                  <button type="button" id="admLoadAttBtn" class="btn btn-xs portal-btn font-mono">Load</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="admAttReason" aria-label="No-class reason" type="text" class="input input-xs input-bordered font-mono flex-1 min-w-[180px]" placeholder="Optional reason when marking NO CLASS (e.g. Holiday)" />
+              </div>
+              <div id="admAttList" class="space-y-2 max-h-56 overflow-y-auto text-xs font-mono">
+                <span class="opacity-70">Select a section to view class dates.</span>
+              </div>
+            </div>
+
+            <div class="space-y-3 pt-4 border-t border-dashed border-current/15 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider">Student Lookup, Signature &amp; Reset</div>
+              <p class="text-xs opacity-85">
+                Inspect status, preview/reject a signature, or reset email &amp; PIN back to UNCLAIMED.
+              </p>
+              <input id="admResetStudentQuery" aria-label="Student number or code to look up or reset" type="text" class="input input-xs input-bordered font-mono w-full" placeholder="Student # or ST-XXXXX" />
+              <div id="admResetStudentStatus" class="text-xs font-mono opacity-90" role="status" aria-live="polite"></div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" id="admLookupStudentBtn" class="btn btn-xs portal-btn font-mono font-bold">Status</button>
+                <button type="button" id="admPreviewSigBtn" class="btn btn-xs btn-info btn-soft font-mono font-bold">View Sig</button>
+                <button type="button" id="admResetStudentBtn" class="btn btn-xs btn-warning font-mono font-bold">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-dashed border-current/15">
+            <form id="formAdminUpsertStudent" class="space-y-3">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider">Add Late Enrollee / Update Student Status</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Student Number</span>
+                  <input id="admStuSn" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" placeholder="202600123" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Section</span>
+                  <input id="admStuSec" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" placeholder="CS1-4" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Last Name (new enrollees)</span>
+                  <input id="admStuLast" type="text" class="input input-xs input-bordered font-mono w-full mt-1" placeholder="Surname" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Account Status</span>
+                  <select id="admStuStatus" class="select select-xs select-bordered font-mono w-full mt-1">
+                    <option value="">Keep / Unclaimed</option>
+                    <option value="UNCLAIMED">UNCLAIMED</option>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="DISABLED">DISABLED</option>
+                  </select>
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="admUpsertStuStatus" class="text-xs font-mono opacity-85" role="status" aria-live="polite"></span>
+                <button type="submit" id="admSaveStudentBtn" class="btn btn-xs btn-success font-mono font-bold">Save Student</button>
+              </div>
+            </form>
+
+            <form id="formAdminUpdateGrade" class="space-y-3 pt-4 border-t border-dashed border-current/15 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-mono text-xs font-bold uppercase tracking-wider">Single-Student Grade Correction</div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="admLoadGradeBtn" class="btn btn-xs portal-btn font-mono">Load Current Grade</button>
+                  <button type="button" id="admCopyBreakdownBtn" class="btn btn-xs portal-btn font-mono" disabled>Copy Breakdown Reply</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Student # or Code</span>
+                  <input id="admGrSn" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" placeholder="202600123 or ST-12345" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Course</span>
+                  <input id="admGrCourse" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" placeholder="DCIT 21" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Lecture</span>
+                  <input id="admGrLec" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="90" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Laboratory</span>
+                  <input id="admGrLab" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="92" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Midterm</span>
+                  <input id="admGrMid" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="89" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Finals</span>
+                  <input id="admGrFin" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="93" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Average (%)</span>
+                  <input id="admGrFinal" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="91.0" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Final Grade</span>
+                  <input id="admGrTrans" type="text" inputmode="decimal" class="input input-xs input-bordered font-mono tabular-nums w-full mt-1" placeholder="1.50" />
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs font-mono uppercase opacity-80">Remarks</span>
+                  <input id="admGrRem" type="text" class="input input-xs input-bordered font-mono w-full mt-1" placeholder="PASSED" />
+                </label>
+              </div>
+              <div id="admBreakdownWrap" class="hidden border-t border-dashed border-current/20 pt-3 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-mono text-xs font-bold uppercase tracking-wider opacity-85">Component &amp; Per-Item Breakdown Editor</span>
+                  <span class="font-mono text-xs opacity-70">Changes auto-recalculate Lecture, Lab, Average &amp; Final Grade</span>
+                </div>
+                <div id="admBreakdownGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="admUpdateGradeStatus" class="text-xs font-mono opacity-85" role="status" aria-live="polite"></span>
+                <button type="submit" id="admSaveGradeBtn" class="btn btn-xs btn-success font-mono font-bold">Save Grade</button>
+              </div>
+            </form>
+          </div>
+          </div>
+
+          <!-- Sub-Tab 4: Inquiries & Feedback -->
+          <div id="admPanel_inquiriesFeedback" role="tabpanel" aria-labelledby="admTab_inquiriesFeedback" class="hidden space-y-4">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold uppercase tracking-wider">Student Inquiries &amp; Feedback</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="admFeedbackUnread" class="badge badge-sm badge-warning badge-soft font-mono hidden">0 new</span>
+                <button type="button" id="admBulkReviewFbBtn" class="btn btn-xs portal-btn">Mark All Unread Reviewed</button>
+                <button type="button" id="admLoadFeedbackBtn" class="btn btn-xs portal-btn">Refresh</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="admFbCategoryBar" class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
+                <button type="button" data-fbcat="ALL" aria-pressed="true" class="btn btn-xs btn-neutral">All</button>
+                <button type="button" data-fbcat="INQUIRY" aria-pressed="false" class="btn btn-xs portal-btn">Grade Inquiries <span id="admInqUnreadCount" class="font-mono opacity-80"></span></button>
+                <button type="button" data-fbcat="FEEDBACK" aria-pressed="false" class="btn btn-xs portal-btn">General Feedback <span id="admGenUnreadCount" class="font-mono opacity-80"></span></button>
+              </div>
+              <div id="admFeedbackFilterBar" class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+                <button type="button" data-fbfilter="ALL" aria-pressed="true" class="btn btn-xs btn-neutral">All</button>
+                <button type="button" data-fbfilter="NEW" aria-pressed="false" class="btn btn-xs portal-btn">New</button>
+                <button type="button" data-fbfilter="REVIEWED" aria-pressed="false" class="btn btn-xs portal-btn">Reviewed</button>
+                <button type="button" data-fbfilter="DONE" aria-pressed="false" class="btn btn-xs portal-btn">Done</button>
+              </div>
+            </div>
+            <div id="admFeedbackList" aria-busy="false" class="divide-y divide-current/10 text-xs transition-opacity">
+              <div class="opacity-75 p-3">Loading recent submissions...</div>
+            </div>
+            <div id="admFeedbackPagination" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-dashed border-current/15 text-xs">
+              <span id="admFeedbackPageInfo" role="status" aria-live="polite" class="font-mono opacity-75"></span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="admFeedbackPrevBtn" class="btn btn-xs portal-btn" disabled>Prev</button>
+                <button type="button" id="admFeedbackNextBtn" class="btn btn-xs portal-btn" disabled>Next</button>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <!-- Sub-Tab 5: Settings & Logs -->
+          <div id="admPanel_settingsLogs" role="tabpanel" aria-labelledby="admTab_settingsLogs" class="hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <form id="formAdminSettings" class="space-y-4 lg:col-span-2">
+              <div class="font-mono text-xs font-bold uppercase tracking-wider">Portal Settings</div>
+
+              <div class="space-y-2.5">
+                <div class="text-xs font-semibold uppercase tracking-wider opacity-75">Class Identity</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Course Title</span>
+                    <input id="admSetCourseTitle" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" />
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Term Label</span>
+                    <input id="admSetTermLabel" type="text" required class="input input-xs input-bordered font-mono w-full mt-1" />
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Seasonal Theme</span>
+                    <select id="admSetEventTheme" class="select select-xs select-bordered font-mono w-full mt-1">
+                      <option value="auto">Auto (by month)</option>
+                      <option value="christmas">Christmas</option>
+                      <option value="newyear">New Year</option>
+                      <option value="valentines">Valentines</option>
+                      <option value="graduation">Graduation</option>
+                      <option value="halloween">Halloween</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Class Label (Optional)</span>
+                    <input id="admSetVerifyCode" type="text" maxlength="24" class="input input-xs input-bordered font-mono w-full mt-1" placeholder="e.g. CEIT-2026" />
+                    <span class="text-xs opacity-70 mt-1">Shown read-only on custom ?id= links beside your Portal Code. Students do not enter this.</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="space-y-2.5 pt-3 border-t border-dashed border-current/15">
+                <div class="text-xs font-semibold uppercase tracking-wider opacity-75">Privacy &amp; Access</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Public Board Mode</span>
+                    <select id="admSetBoardMode" class="select select-xs select-bordered w-full mt-1">
+                      <option value="private">Private (Sign-In Only)</option>
+                      <option value="aggregatesOnly">Summary Charts Only</option>
+                      <option value="fullAnonymized">Full Class Board (Codes Only)</option>
+                    </select>
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Feedback Access</span>
+                    <select id="admSetFeedbackAccess" class="select select-xs select-bordered w-full mt-1">
+                      <option value="public">Public (Anyone)</option>
+                      <option value="authenticated">Signed-In Students Only</option>
+                    </select>
+                  </label>
+                  <label class="form-control w-full sm:col-span-2">
+                    <span class="label-text text-xs font-medium opacity-85">Allowed Email Domain</span>
+                    <input id="admSetAllowedDomain" type="text" class="input input-xs input-bordered font-mono w-full mt-1" placeholder="cvsu.edu.ph" />
+                  </label>
+                </div>
+                <div class="space-y-1.5 pt-1 text-xs">
+                  <div class="flex flex-wrap gap-4">
+                    <label class="touch-check-label flex items-center gap-2 cursor-pointer">
+                      <input id="admSetReqSig" type="checkbox" class="checkbox checkbox-xs checkbox-success" />
+                      <span>Require signature before viewing grades</span>
+                    </label>
+                    <label class="touch-check-label flex items-center gap-2 cursor-pointer">
+                      <input id="admSetReqOtp" type="checkbox" class="checkbox checkbox-xs checkbox-success" />
+                      <span>Require email verification code on sign-up</span>
+                    </label>
+                  </div>
+                  <p class="text-xs opacity-75">Turning off signature gating lets students inspect their grades before signing (aligned with RA 10173 Right of Access).</p>
+                </div>
+              </div>
+
+              <div class="space-y-2.5 pt-3 border-t border-dashed border-current/15">
+                <div class="text-xs font-semibold uppercase tracking-wider opacity-75">Announcements &amp; Email</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Portal Announcement Banner (Optional)</span>
+                    <input id="admSetPortalNotice" type="text" maxlength="240" class="input input-xs input-bordered w-full mt-1" placeholder="e.g. Please sign your CEIT forms before Friday 5:00 PM." />
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Instructor Email (Grade Inquiry)</span>
+                    <input id="admSetAdminEmail" type="email" class="input input-xs input-bordered font-mono w-full mt-1" placeholder="instructor@cvsu.edu.ph" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-dashed border-current/15">
+                <span id="admSettingsStatus" class="text-xs opacity-85" role="status" aria-live="polite"></span>
+                <button type="submit" id="admSaveSettingsBtn" class="btn btn-sm btn-success text-xs font-bold">
+                  Save Settings
+                </button>
+              </div>
+            </form>
+
+            <div class="space-y-4 pt-4 border-t border-dashed border-current/15 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l">
+              <details class="space-y-2">
+                <summary class="text-xs font-bold uppercase tracking-wider cursor-pointer select-none">Rotate Admin Passcode</summary>
+                <form id="formAdminPasscode" class="space-y-2.5 mt-3">
+                  <input type="text" name="username" value="instructor" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1" />
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Current Passcode</span>
+                    <input id="admCurPasscode" type="password" required autocomplete="current-password" class="input input-xs input-bordered font-mono w-full mt-1" />
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">New Passcode (12+ chars)</span>
+                    <input id="admNewPasscode" type="password" required minlength="12" autocomplete="new-password" class="input input-xs input-bordered font-mono w-full mt-1" />
+                  </label>
+                  <label class="form-control w-full">
+                    <span class="label-text text-xs font-medium opacity-85">Confirm New Passcode</span>
+                    <input id="admConfirmPasscode" type="password" required minlength="12" autocomplete="new-password" class="input input-xs input-bordered font-mono w-full mt-1" />
+                  </label>
+                  <div id="admPasscodeStatus" class="text-xs opacity-85" role="status" aria-live="polite"></div>
+                  <button type="submit" id="admSavePasscodeBtn" class="btn btn-xs btn-warning font-bold w-full">
+                    Update Passcode
+                  </button>
+                </form>
+              </details>
+
+              <details class="pt-4 border-t border-dashed border-error/30 space-y-2">
+                <summary class="text-xs font-bold uppercase tracking-wider text-error cursor-pointer select-none">Danger Zone: New Term Reset</summary>
+                <div class="space-y-2.5 mt-3">
+                  <p class="text-xs opacity-85">
+                    Archives current term counts, moves old Drive signatures to Trash, and clears active records for a new term.
+                  </p>
+                  <input id="admConfirmTerm" aria-label="Confirm current term" type="text" class="input input-xs input-bordered font-mono w-full" placeholder="Type current term to confirm" />
+                  <input id="admNewTerm" aria-label="New term label" type="text" class="input input-xs input-bordered font-mono w-full" placeholder="New term (e.g. AY 2027-2028)" />
+                  <div id="admResetStatus" class="text-xs opacity-85" role="status" aria-live="polite"></div>
+                  <div id="admTrashQueueBanner" class="hidden alert alert-warning py-2 px-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                    <span id="admTrashQueueText">0 queued signature files awaiting Drive cleanup.</span>
+                    <button type="button" id="admDrainTrashBtn" class="btn btn-xs btn-warning font-bold">Clean Up Remaining Signatures</button>
+                  </div>
+                  <button type="button" id="admRunResetBtn" class="btn btn-xs btn-error font-bold w-full">
+                    Archive &amp; Reset Term
+                  </button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-dashed border-current/15 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold uppercase tracking-wider">Recent Audit Log</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="admAuditActionFilter" aria-label="Filter audit log by action" type="text" class="input input-xs input-bordered font-mono w-36" placeholder="Action (e.g. LOGIN)" />
+                <select id="admAuditStatusFilter" aria-label="Filter audit log by status" class="select select-xs select-bordered">
+                  <option value="">All Statuses</option>
+                  <option value="OK">OK</option>
+                  <option value="DENIED">DENIED</option>
+                  <option value="PARTIAL">PARTIAL</option>
+                </select>
+                <button type="button" id="admLoadAuditBtn" class="btn btn-xs portal-btn">Refresh Audit Log</button>
+                <button type="button" id="admAuditExportCsvBtn" class="btn btn-xs btn-success btn-soft">Export Loaded CSV</button>
+              </div>
+            </div>
+            <div id="admAuditQuickChips" class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="opacity-80">Quick filter:</span>
+              <button type="button" data-audit-chip="" aria-pressed="true" class="btn btn-xs btn-neutral">All</button>
+              <button type="button" data-audit-chip="LOGIN" aria-pressed="false" class="btn btn-xs portal-btn">Sign-ins</button>
+              <button type="button" data-audit-chip="SIGN_CELLS" aria-pressed="false" class="btn btn-xs portal-btn">Form Signing</button>
+              <button type="button" data-audit-chip="IMPORT_BATCH" aria-pressed="false" class="btn btn-xs portal-btn">Imports</button>
+              <button type="button" data-audit-status-chip="DENIED" aria-pressed="false" class="btn btn-xs btn-error btn-soft">Denied</button>
+            </div>
+            <div tabindex="0" role="region" aria-label="Audit log entries" class="overflow-x-auto max-h-60 overflow-y-auto">
+              <table class="table table-sm text-xs font-mono">
+                <thead>
+                  <tr class="uppercase text-base-content">
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Status</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="admAuditLogBody">
+                  <tr><td colspan="5" class="text-center opacity-70 py-4">Loading recent activity...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span id="admAuditCountLabel" class="font-mono opacity-75"></span>
+              <button type="button" id="admAuditLoadMoreBtn" class="hidden btn btn-xs portal-btn">Load More</button>
+            </div>
+          </div>
+          </div>
+          <p class="text-xs opacity-70 text-right hidden sm:block pt-2 border-t border-dashed border-current/15">Shortcuts: <kbd class="kbd kbd-xs">Alt+1</kbd>–<kbd class="kbd kbd-xs">5</kbd> switch tabs · <kbd class="kbd kbd-xs">/</kbd> search</p>
+        </div>
+      </div>
+    </section>
+    </template>
+    </main>
+
+    <footer class="pt-2 pb-6 flex flex-wrap items-center justify-between gap-3 text-xs opacity-80">
+      <span>CvSU CEIT · Grade &amp; Forms Portal<span id="portalFooterVersion" class="font-mono tabular-nums opacity-80"> · v2.10.0</span></span>
+      <nav aria-label="Portal information and links" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button type="button" id="pwaInstallBtn" class="hidden link link-hover text-xs font-semibold text-success" title="Install Grade Portal app">Install App</button>
+        <button type="button" id="openHelpBtn" class="link link-hover text-xs">Help &amp; FAQ</button>
+        <button type="button" id="openFeedbackBtn" class="link link-hover text-xs">Comments &amp; Suggestions</button>
+        <button type="button" id="openPrivacyBtn" class="link link-hover text-xs">Privacy Policy</button>
+        <button type="button" id="openTermsBtn" class="link link-hover text-xs">Terms &amp; Conditions</button>
+        <button type="button" id="openAdminBtn" class="link link-hover text-xs">Instructor Admin</button>
+      </nav>
+    </footer>
+  </div>
+
+  <!-- Student Auth Modal -->
+  <dialog id="authModal" aria-labelledby="authModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-md p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="authModalTitle" class="font-mono text-xs font-bold uppercase tracking-widest">Student Verification</h3>
+        <form method="dialog">
+          <button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" id="modeBtnLogin" data-auth-mode="login" aria-pressed="true" class="btn btn-xs font-mono btn-neutral">Sign In</button>
+          <button type="button" id="modeBtnSignup" data-auth-mode="signup" aria-pressed="false" class="btn btn-xs font-mono portal-btn">Sign Up</button>
+          <button type="button" id="modeBtnReset" data-auth-mode="reset" aria-pressed="false" class="btn btn-xs font-mono portal-btn">Forgot PIN</button>
+        </div>
+
+        <div id="authError" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+        <div id="authInfo" class="hidden alert alert-info text-xs py-2" role="status" aria-live="polite"></div>
+
+        <form id="formLogin" class="space-y-3">
+          <label class="form-control w-full">
+            <span class="label-text text-xs font-medium opacity-85">Student Number</span>
+            <input id="loginSn" type="text" required class="input input-sm input-bordered font-mono w-full mt-1" placeholder="202600001" autocomplete="username" />
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-xs font-medium opacity-85">6-Digit PIN</span>
+            <div class="join w-full mt-1">
+              <input id="loginPin" type="password" inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}" title="Enter exactly 6 digits (0-9)" required class="input input-sm input-bordered font-mono join-item w-full" placeholder="Enter 6-digit PIN" autocomplete="current-password" />
+              <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="loginPin" aria-pressed="false">Show</button>
+            </div>
+          </label>
+          <button type="submit" id="submitLoginBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Sign In
+          </button>
+        </form>
+
+        <form id="formSignup" class="hidden space-y-3">
+          <p class="text-xs opacity-80">Verify your student record, then set your 6-digit PIN.</p>
+          <div class="space-y-2.5">
+            <div class="text-xs font-semibold opacity-75">1. Verify Student Record</div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="form-control">
+                <span class="label-text text-xs font-medium opacity-85">Student Number</span>
+                <input id="suSn" type="text" required class="input input-sm input-bordered font-mono w-full mt-1" placeholder="202600001" autocomplete="username" />
+              </label>
+              <div class="form-control">
+                <label id="suSectionLabel" for="suSectionCustom" class="label-text text-xs font-medium opacity-85">Section</label>
+                <select id="suSectionSelect" aria-label="Section" class="hidden select select-sm select-bordered font-mono w-full mt-1"></select>
+                <input id="suSectionCustom" type="text" required class="input input-sm input-bordered font-mono w-full mt-1" placeholder="CS1-4" />
+              </div>
+            </div>
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Last Name</span>
+              <input id="suLastName" type="text" required class="input input-sm input-bordered w-full mt-1" placeholder="Surname" autocomplete="family-name" />
+            </label>
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">CvSU Email (<span id="suDomainHint" class="font-mono">@cvsu.edu.ph</span>)</span>
+              <input id="suEmail" type="email" required class="input input-sm input-bordered font-mono w-full mt-1" placeholder="student@cvsu.edu.ph" autocomplete="email" />
+            </label>
+            <div id="suOtpBlock" class="hidden space-y-2 pt-2.5 border-t border-dashed border-current/15">
+              <p class="text-xs opacity-80">Fill in your details above, then click Send Code.</p>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium opacity-85">6-Digit Activation Code</span>
+                <button type="button" id="suReqOtpBtn" class="btn btn-xs portal-btn">Send Code</button>
+              </div>
+              <input id="suOtp" aria-label="6-digit Email Activation Code" type="text" inputmode="numeric" maxlength="6" class="input input-sm input-bordered font-mono w-full" placeholder="Enter 6-digit code" autocomplete="one-time-code" />
+            </div>
+          </div>
+          <div class="space-y-2.5 pt-2 border-t border-dashed border-current/15">
+            <div class="text-xs font-semibold opacity-75">2. Set Login PIN</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label class="form-control w-full">
+                <span class="label-text text-xs font-medium opacity-85">Create 6-Digit PIN</span>
+                <div class="join w-full mt-1">
+                  <input id="suPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="6 digits" autocomplete="new-password" />
+                  <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="suPin" aria-pressed="false">Show</button>
+                </div>
+              </label>
+              <label class="form-control w-full">
+                <span class="label-text text-xs font-medium opacity-85">Confirm PIN</span>
+                <div class="join w-full mt-1">
+                  <input id="suConfirmPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="Re-enter PIN" autocomplete="new-password" />
+                  <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="suConfirmPin" aria-pressed="false">Show</button>
+                </div>
+              </label>
+            </div>
+          </div>
+          <div class="touch-check-label flex items-start gap-2.5 pt-2 border-t border-dashed border-current/15 text-xs leading-relaxed">
+            <input id="suPrivacyConsent" type="checkbox" required class="checkbox checkbox-sm checkbox-success mt-0.5 shrink-0" />
+            <span class="opacity-85">
+              <label for="suPrivacyConsent" class="cursor-pointer">I have read and agree to the </label><button type="button" data-open-modal="privacyModal" class="link link-hover font-medium">Privacy Policy</button><label for="suPrivacyConsent" class="cursor-pointer"> and </label><button type="button" data-open-modal="termsModal" class="link link-hover font-medium">Terms &amp; Conditions</button><label for="suPrivacyConsent" class="cursor-pointer"> (RA 10173).</label>
+            </span>
+          </div>
+          <button type="submit" id="submitSignupBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Activate Account
+          </button>
+        </form>
+
+        <form id="formReset" class="hidden space-y-3">
+          <p class="text-xs opacity-80">Request a 6-digit code to your registered email, then set a new PIN.</p>
+          <div class="flex gap-2 items-end">
+            <label class="form-control flex-1">
+              <span class="label-text text-xs font-medium opacity-85">Student Number</span>
+              <input id="rstSn" type="text" required class="input input-sm input-bordered font-mono w-full mt-1" placeholder="202600001" autocomplete="username" />
+            </label>
+            <button type="button" id="rstReqOtpBtn" class="btn btn-sm portal-btn text-xs">
+              Send Code
+            </button>
+          </div>
+          <label class="form-control w-full">
+            <span class="label-text text-xs font-medium opacity-85">6-Digit Email Code</span>
+            <input id="rstOtp" type="text" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono w-full mt-1" placeholder="Enter 6-digit code" autocomplete="one-time-code" />
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">New 6-Digit PIN</span>
+              <div class="join w-full mt-1">
+                <input id="rstNewPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="6 digits" autocomplete="new-password" />
+                <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="rstNewPin" aria-pressed="false">Show</button>
+              </div>
+            </label>
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Confirm PIN</span>
+              <div class="join w-full mt-1">
+                <input id="rstConfirmPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="Re-enter PIN" autocomplete="new-password" />
+                <button type="button" class="btn btn-sm portal-btn join-item text-xs" data-toggle-pw="rstConfirmPin" aria-pressed="false">Show</button>
+              </div>
+            </label>
+          </div>
+          <button type="submit" id="submitResetBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Reset PIN
+          </button>
+        </form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Admin Login Modal -->
+  <dialog id="adminLoginModal" aria-labelledby="adminLoginModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-sm p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="adminLoginModalTitle" class="font-mono text-xs font-bold uppercase tracking-widest text-warning">Instructor Admin</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <form id="formAdminLogin" method="post" action="#admin" class="p-5 space-y-3">
+        <input id="adminHiddenUser" type="text" value="instructor" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1" />
+        <div id="adminLoginErr" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+        <label class="form-control w-full">
+          <span class="label-text text-xs font-mono uppercase opacity-80">Admin Passcode</span>
+          <div class="join w-full mt-1">
+            <input id="adminPasscodeInput" type="password" minlength="12" required class="input input-sm input-bordered font-mono join-item w-full" placeholder="Enter passcode (12+ chars)" autocomplete="current-password" />
+            <button type="button" class="btn btn-sm portal-btn join-item font-mono text-xs" data-toggle-pw="adminPasscodeInput" aria-pressed="false">Show</button>
+          </div>
+        </label>
+        <button type="submit" id="submitAdminLoginBtn" class="btn btn-sm btn-warning font-mono text-xs font-bold w-full mt-3">
+          Unlock
+        </button>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Change PIN Modal -->
+  <dialog id="changePinModal" aria-labelledby="changePinModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-sm p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="changePinModalTitle" class="font-mono text-xs font-bold uppercase tracking-widest">Change 6-Digit PIN</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <form id="formChangePin" class="p-5 space-y-3">
+        <input id="cpHiddenUser" name="username" type="text" value="student" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1" />
+        <div id="cpError" class="hidden alert alert-error font-mono text-xs py-2" role="alert"></div>
+        <div id="cpSuccess" class="hidden alert alert-success font-mono text-xs py-2" role="status" aria-live="polite"></div>
+        <label class="form-control w-full">
+          <span class="label-text text-xs font-mono uppercase opacity-80">Current PIN</span>
+          <div class="join w-full mt-1">
+            <input id="cpCurrentPin" name="currentPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" title="Enter exactly 6 digits (0-9)" required class="input input-sm input-bordered font-mono join-item w-full" placeholder="Current PIN" autocomplete="current-password" />
+            <button type="button" class="btn btn-sm portal-btn join-item font-mono text-xs" data-toggle-pw="cpCurrentPin" aria-pressed="false">Show</button>
+          </div>
+        </label>
+        <label class="form-control w-full">
+          <span class="label-text text-xs font-mono uppercase opacity-80">New 6-Digit PIN</span>
+          <div class="join w-full mt-1">
+            <input id="cpNewPin" name="newPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="6 digits" autocomplete="new-password" />
+            <button type="button" class="btn btn-sm portal-btn join-item font-mono text-xs" data-toggle-pw="cpNewPin" aria-pressed="false">Show</button>
+          </div>
+        </label>
+        <label class="form-control w-full">
+          <span class="label-text text-xs font-mono uppercase opacity-80">Confirm New PIN</span>
+          <div class="join w-full mt-1">
+            <input id="cpConfirmPin" name="confirmPin" type="password" inputmode="numeric" required pattern="\d{6}" maxlength="6" title="Enter exactly 6 digits (0-9)" class="input input-sm input-bordered font-mono join-item w-full" placeholder="Re-enter PIN" autocomplete="new-password" />
+            <button type="button" class="btn btn-sm portal-btn join-item font-mono text-xs" data-toggle-pw="cpConfirmPin" aria-pressed="false">Show</button>
+          </div>
+        </label>
+        <button type="submit" id="submitChangePinBtn" class="btn btn-sm btn-success font-mono text-xs font-bold w-full">
+          Save New PIN
+        </button>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Section Drill-Down Roster Modal -->
+  <dialog id="sectionRosterModal" aria-labelledby="rosterModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-4xl p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="rosterModalTitle" class="font-mono text-xs font-bold uppercase tracking-widest">Section Roster</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="rosterFilterBar" class="flex flex-wrap gap-1.5">
+            <button type="button" data-rfilter="ALL" aria-pressed="true" class="btn btn-xs btn-neutral font-mono">All</button>
+            <button type="button" data-rfilter="UNCLAIMED" aria-pressed="false" class="btn btn-xs portal-btn font-mono">Pending Sign-Up</button>
+            <button type="button" data-rfilter="NO_SIG" aria-pressed="false" class="btn btn-xs portal-btn font-mono">No Signature</button>
+            <button type="button" data-rfilter="UNSIGNED" aria-pressed="false" class="btn btn-xs portal-btn font-mono">Unsigned Forms</button>
+            <button type="button" data-rfilter="COMPLETED" aria-pressed="false" class="btn btn-xs portal-btn font-mono">Completed</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input id="rosterSearchInput" aria-label="Search roster by code or email" type="search" class="input input-xs input-bordered font-mono w-36" placeholder="Filter code..." />
+            <button type="button" id="rosterCopyReminderBtn" class="btn btn-xs portal-btn font-mono">Copy Reminder</button>
+            <button type="button" id="rosterExportCsvBtn" class="btn btn-xs btn-success btn-soft font-mono">Export CSV</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="rosterModalSummary" class="text-xs font-mono opacity-80"></div>
+          <div id="rosterBulkBar" class="hidden flex flex-wrap items-center gap-1.5 text-xs font-mono">
+            <span id="rosterBulkCount" class="opacity-80">0 selected</span>
+            <button type="button" id="rosterBulkResetBtn" class="btn btn-xs btn-warning btn-soft font-mono">Bulk Reset</button>
+            <button type="button" id="rosterBulkDisableBtn" class="btn btn-xs btn-error btn-soft font-mono">Bulk Disable</button>
+            <button type="button" id="rosterBulkEnableBtn" class="btn btn-xs btn-success btn-soft font-mono">Bulk Enable</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[55vh] overflow-y-auto">
+          <table class="table table-xs font-mono">
+            <thead>
+              <tr class="uppercase text-base-content">
+                <th class="w-8"><label class="touch-cb-wrap cursor-pointer"><input id="rosterSelectAllCb" type="checkbox" aria-label="Select all visible students" class="checkbox checkbox-xs" /></label></th>
+                <th>Code</th>
+                <th>Masked Email</th>
+                <th>Status</th>
+                <th>Sig</th>
+                <th>Pending / Stamped</th>
+                <th>Grade</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rosterModalBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Signature Preview & Reject Lightbox Modal -->
+  <dialog id="sigInspectModal" aria-labelledby="sigInspectTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-md p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="sigInspectTitle" class="font-mono text-xs font-bold uppercase tracking-widest">Signature Preview</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="border border-dashed border-current/25 rounded-box p-4 min-h-36 flex items-center justify-center bg-white">
+          <img id="sigInspectImg" alt="Student saved signature" class="max-h-32 hidden" />
+        </div>
+        <div id="sigInspectStatus" class="text-xs" role="status" aria-live="polite"></div>
+        <div id="sigInspectConfirmBar" class="hidden pt-3 border-t border-dashed border-error/30 space-y-2">
+          <p class="text-xs font-medium">Clear this saved signature and pending approvals? The student will be asked to re-sign.</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="sigInspectCancelRejectBtn" class="btn btn-xs portal-btn">Cancel</button>
+            <button type="button" id="sigInspectConfirmRejectBtn" class="btn btn-xs btn-error font-bold">Confirm Reject</button>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="sigInspectRejectBtn" class="btn btn-xs btn-error font-bold" disabled>Reject &amp; Request Re-Sign</button>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Confirmation Dialog Modal -->
+  <dialog id="confirmActionModal" aria-labelledby="confirmActionTitle" aria-describedby="confirmActionMessage" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-md p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20">
+        <h3 id="confirmActionTitle" class="text-xs font-bold uppercase tracking-widest text-warning">Confirm Action</h3>
+      </div>
+      <div class="p-5 space-y-4">
+        <p id="confirmActionMessage" class="text-xs leading-relaxed"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="confirmActionCancelBtn" class="btn btn-sm portal-btn text-xs">Cancel</button>
+          <button type="button" id="confirmActionOkBtn" class="btn btn-sm btn-warning text-xs font-bold">Confirm</button>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Feedback Modal -->
+  <dialog id="feedbackModal" aria-labelledby="feedbackModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-md p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="feedbackModalTitle" class="text-xs font-bold uppercase tracking-wider">Comments &amp; Suggestions</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <form id="feedbackForm" class="p-5 space-y-3">
+        <p class="text-xs opacity-80">Share a bug report, usability note, or idea to improve this portal.</p>
+        <div id="fbError" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+        <div id="fbSuccess" class="hidden alert alert-success text-xs py-2" role="status" aria-live="polite"></div>
+        <button type="button" id="fbSignInCtaBtn" class="hidden btn btn-sm btn-success text-xs font-bold w-full">Sign In to Submit Feedback</button>
+        <div id="fbFieldsWrap" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Category</span>
+              <select id="fbCategory" name="category" class="select select-sm select-bordered w-full mt-1">
+                <option value="UI / Usability">UI / Usability</option>
+                <option value="Feature Idea">Feature Idea</option>
+                <option value="Bug Report">Bug Report</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Overall Rating</span>
+              <select id="fbRating" name="rating" class="select select-sm select-bordered w-full mt-1">
+                <option value="5" selected>5 - Very helpful</option>
+                <option value="4">4 - Good</option>
+                <option value="3">3 - Okay</option>
+                <option value="2">2 - Needs work</option>
+                <option value="1">1 - Difficult to use</option>
+              </select>
+            </label>
+          </div>
+          <label class="form-control w-full">
+            <div class="flex items-center justify-between">
+              <span class="label-text text-xs font-medium opacity-85">Message</span>
+              <span id="fbCharCount" class="text-xs font-mono tabular-nums opacity-75">0 / 1000</span>
+            </div>
+            <textarea id="fbMessage" name="message" required minlength="5" maxlength="1000" rows="4" class="textarea textarea-bordered text-xs w-full mt-1" placeholder="Tell us what worked well or what we should improve..."></textarea>
+          </label>
+          <label id="fbAnonymousWrap" class="touch-check-label flex items-center gap-2 cursor-pointer text-xs opacity-85 mt-2">
+            <input id="fbAnonymous" name="anonymous" type="checkbox" class="checkbox checkbox-xs rounded" />
+            <span>Submit anonymously (do not attach my student code)</span>
+          </label>
+          <button type="submit" id="submitFeedbackBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Send Feedback
+          </button>
+        </div>
+        <button type="button" id="fbDoneCloseBtn" class="hidden btn btn-sm portal-btn text-xs font-semibold w-full">Done</button>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Grade Inquiry Modal -->
+  <dialog id="gradeInquiryModal" aria-labelledby="gradeInquiryModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-md p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="gradeInquiryModalTitle" class="text-xs font-bold uppercase tracking-wider">Ask About Grade</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <form id="gradeInquiryForm" class="p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs opacity-80">Send a structured question about your grade. Your instructor will reply to your registered CvSU email.</p>
+          <span id="giContextBadge" class="badge badge-sm badge-soft badge-info font-mono text-xs"></span>
+        </div>
+        <div id="giError" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+        <div id="giSuccess" class="hidden alert alert-success text-xs py-2" role="status" aria-live="polite"></div>
+        <div id="giFieldsWrap" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Concern</span>
+              <select id="giTopic" name="topic" class="select select-sm select-bordered w-full mt-1">
+                <option value="Missing / Blank Score">Missing / Blank Score</option>
+                <option value="Score Computation">Score Computation</option>
+                <option value="Attendance / Activity">Attendance / Activity</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label class="form-control w-full">
+              <span class="label-text text-xs font-medium opacity-85">Component</span>
+              <select id="giComponent" name="component" class="select select-sm select-bordered w-full mt-1">
+                <option value="Overall Grade">Overall Grade</option>
+              </select>
+            </label>
+          </div>
+          <label class="form-control w-full">
+            <span class="label-text text-xs font-medium">Your Name <span class="text-base-content/75 font-normal">(optional, emailed to instructor only)</span></span>
+            <input id="giStudentName" name="studentName" type="text" maxlength="80" autocomplete="name" class="input input-sm input-bordered text-xs w-full mt-1" placeholder="e.g. Juan Dela Cruz" />
+          </label>
+          <label class="form-control w-full">
+            <div class="flex items-center justify-between">
+              <span class="label-text text-xs font-medium opacity-85">Details</span>
+              <span id="giCharCount" class="text-xs font-mono tabular-nums opacity-75">0 / 1000</span>
+            </div>
+            <textarea id="giMessage" name="message" required minlength="5" maxlength="1000" rows="4" class="textarea textarea-bordered text-xs w-full mt-1" placeholder="Describe which score, date, or activity you would like your instructor to check..."></textarea>
+          </label>
+          <button type="submit" id="submitGradeInquiryBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Send Grade Inquiry
+          </button>
+        </div>
+        <button type="button" id="giDoneCloseBtn" class="hidden btn btn-sm portal-btn text-xs font-semibold w-full">Done</button>
+        <div id="giDirectEmailWrap" class="hidden text-center pt-1">
+          <a id="giDirectEmailLink" href="#" class="link link-hover text-xs opacity-75">Need to attach a screenshot? Email instructor directly</a>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Admin Reply to Student Inquiry/Feedback Modal -->
+  <dialog id="adminReplyModal" aria-labelledby="adminReplyModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-lg p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="adminReplyModalTitle" class="text-xs font-bold uppercase tracking-wider">Reply to Student</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <form id="adminReplyForm" class="p-5 space-y-3">
+        <div id="admReplyMeta" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+        <blockquote id="admReplyQuote" class="text-xs leading-relaxed opacity-85 pl-3 py-1 border-l-2 border-current/25 whitespace-pre-wrap"></blockquote>
+        <div id="admReplyGradeStrip" aria-busy="false" class="hidden border-y border-dashed border-current/15 py-2.5 space-y-2 text-xs">
+          <div id="admReplyGradeSummary" class="flex flex-wrap items-center justify-between gap-2"></div>
+          <div id="admReplyGradeActions" class="hidden flex flex-wrap items-center gap-2">
+            <button type="button" id="admReplyInsertBdBtn" class="btn btn-xs btn-primary btn-soft">Insert Grade Breakdown</button>
+            <button type="button" id="admReplyCopyBdBtn" class="btn btn-xs portal-btn">Copy Breakdown</button>
+            <span id="admReplyCopyStatus" role="status" aria-live="polite" class="text-xs text-success"></span>
+          </div>
+        </div>
+        <div id="admReplyError" class="hidden alert alert-error text-xs py-2" role="alert"></div>
+        <div id="admReplySuccess" class="hidden alert alert-success text-xs py-2" role="status" aria-live="polite"></div>
+        <div id="admReplyFieldsWrap" class="space-y-3">
+          <label class="form-control w-full">
+            <div class="flex items-center justify-between">
+              <span class="label-text text-xs font-medium opacity-85">Your Reply (emailed directly to the student)</span>
+              <span id="admReplyCharCount" class="text-xs font-mono tabular-nums opacity-75">0 / 2000</span>
+            </div>
+            <textarea id="admReplyMessage" name="replyMessage" required minlength="5" maxlength="2000" rows="5" class="textarea textarea-bordered text-xs w-full mt-1" placeholder="Write your explanation or update for the student..."></textarea>
+          </label>
+          <label class="touch-check-label flex items-center gap-2 cursor-pointer text-xs opacity-85">
+            <input id="admReplyMarkDone" type="checkbox" checked class="checkbox checkbox-xs rounded" />
+            <span>Mark inquiry as Done after sending reply</span>
+          </label>
+          <button type="submit" id="submitAdminReplyBtn" class="btn btn-sm btn-success text-xs font-bold w-full">
+            Send Reply Email
+          </button>
+        </div>
+        <button type="button" id="admReplyDoneCloseBtn" class="hidden btn btn-sm portal-btn text-xs font-semibold w-full">Done</button>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Privacy Policy Modal -->
+  <dialog id="privacyModal" aria-labelledby="privacyModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-xl p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="privacyModalTitle" class="text-xs font-bold uppercase tracking-widest">Privacy Policy</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <div tabindex="0" role="region" aria-label="Privacy Policy details" class="p-5 space-y-3 text-sm leading-relaxed max-h-[70vh] overflow-y-auto">
+        <p class="opacity-85">
+          This portal is designed for Cavite State University classes in accordance with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
+        </p>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">1. Information Processed</h4>
+          <p class="opacity-85">
+            To verify identity and release academic records, the portal processes your student number, section, last-name verification check, registered CvSU email, hashed 6-digit PIN, uploaded signature image, and class grade breakdown.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">2. Where Your Data Lives</h4>
+          <p class="opacity-85">
+            All class records and signature images are stored strictly inside your instructor's private Google Sheet and Google Drive. This static website does not store grades, names, emails, or signatures on GitHub or any third-party server.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">3. Access &amp; Confidentiality</h4>
+          <p class="opacity-85">
+            Your individual grade breakdown is only shown after you sign in with your own student number and PIN. Other students cannot view your name, student number, email, signature, or scores.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">4. Retention &amp; Corrections</h4>
+          <p class="opacity-85">
+            Records are retained for the active academic term and archived or cleared by the instructor during term rollover. For grade inquiries, account resets, or data removal requests, contact your class instructor directly.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">5. Your Data Privacy Rights (RA 10173)</h4>
+          <p class="opacity-85">
+            Under the Philippine Data Privacy Act of 2012, you have the right to be informed of how your records are processed, to access and print your own grade breakdown, to request correction of inaccurate entries, to object to non-essential processing, and to request blocking or removal of your portal account data after the academic term, subject to university academic record-keeping rules.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">6. Data Protection Contact</h4>
+          <p class="opacity-85">
+            For routine grade inquiries, PIN resets, or record corrections, contact your class instructor. For formal data privacy inquiries or concerns under RA 10173, you may also contact the Cavite State University Data Protection Officer at <a href="mailto:dpo@cvsu.edu.ph" class="link link-hover font-medium">dpo@cvsu.edu.ph</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Terms & Conditions Modal -->
+  <dialog id="termsModal" aria-labelledby="termsModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-xl p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="termsModalTitle" class="text-xs font-bold uppercase tracking-widest">Terms &amp; Conditions</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button></form>
+      </div>
+      <div tabindex="0" role="region" aria-label="Terms and Conditions details" class="p-5 space-y-3 text-sm leading-relaxed max-h-[70vh] overflow-y-auto">
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">1. Authorized Academic Use</h4>
+          <p class="opacity-85">
+            This portal is provided solely for enrolled students and their class instructor to review class standing and complete required CEIT academic forms. Attempting to access another student's record is prohibited.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">2. Electronic Signature Consent</h4>
+          <p class="opacity-85">
+            By drawing or uploading your handwritten signature and confirming your forms, you authorize your instructor to place that signature on the listed CEIT documents and class attendance sheets for the current term. Signatures collected here are authenticated electronic signatures (RA 8792) supported by approval logs, not certificate-based PKI digital signatures.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">3. Account &amp; PIN Responsibility</h4>
+          <p class="opacity-85">
+            Keep your 6-digit PIN and email verification codes confidential. Always click Sign Out when using a shared laboratory or library computer.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="text-xs font-bold uppercase tracking-wider opacity-90">4. Independent Instructor Copies</h4>
+          <p class="opacity-85">
+            Instructors who copy the spreadsheet template operate their own separate Web App deployment and class records. Each instructor is solely responsible for the accuracy and management of their class data.
+          </p>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <!-- Help & FAQ Modal -->
+  <dialog id="helpModal" aria-labelledby="helpModalTitle" class="modal">
+    <div class="modal-box bg-base-100 portal-card max-w-xl p-0 overflow-hidden">
+      <div class="px-5 py-3 border-b border-dashed border-current/20 flex items-center justify-between">
+        <h3 id="helpModalTitle" class="text-xs font-bold uppercase tracking-widest">Help &amp; FAQ</h3>
+        <form method="dialog"><button class="btn btn-xs btn-circle portal-btn" aria-label="Close dialog">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+        </button></form>
+      </div>
+      <div tabindex="0" role="region" aria-label="Help and FAQ details" class="p-5 space-y-3 text-sm leading-relaxed max-h-[70vh] overflow-y-auto">
+        <div class="space-y-1">
+          <h4 class="font-semibold uppercase tracking-wider opacity-90">1. First-Time Sign Up</h4>
+          <p class="opacity-85">
+            Click <strong>First-Time Sign Up</strong>, enter your Student Number, Section, Last Name, CvSU email, and choose a 6-digit PIN. If an email code is required, fill in your details first and click <strong>Send Code</strong>.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="font-semibold uppercase tracking-wider opacity-90">2. Why Are My Grades Locked?</h4>
+          <p class="opacity-85">
+            When form signing is required, draw or upload your signature in <strong>Sign Docs</strong> (press <kbd class="kbd kbd-xs">Ctrl+Z</kbd> to undo a stroke), uncheck any class dates you did not attend, and click <strong>Save &amp; Sign All</strong>. Your full grade breakdown unlocks immediately afterward.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="font-semibold uppercase tracking-wider opacity-90">3. Forgot PIN or Shared Computer</h4>
+          <p class="opacity-85">
+            Use <strong>Forgot PIN?</strong> to request a 6-digit reset code to your registered email. If you mistyped your email during sign-up, ask your instructor to reset your account. Always click <strong>Sign Out</strong> on shared lab or library computers.
+          </p>
+        </div>
+        <div class="space-y-1">
+          <h4 class="font-semibold uppercase tracking-wider opacity-90">4. For Instructors</h4>
+          <p class="opacity-85">
+            Open your copied Google Sheet and see the <strong>How to Use &amp; FAQ</strong> tab for the 5-minute setup guide and shareable portal link generator.
+          </p>
+        </div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop" aria-hidden="true"><button tabindex="-1" aria-hidden="true">close</button></form>
+  </dialog>
+
+  <script src="./js/api.js" defer></script>
+  <script src="./js/signature.js" defer></script>
+  <script src="./js/student.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

@@ -1203,6 +1203,9 @@ function getGenerationReadiness() {
 
 
 function updateStepperStatus() {
+  if (typeof scheduleAutoSaveSession === "function") {
+    scheduleAutoSaveSession();
+  }
 
 
 

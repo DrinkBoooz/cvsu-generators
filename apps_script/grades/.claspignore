@@ -1,0 +1,26 @@
+# Clasp ignore configuration for non-Apps-Script assets
+SCHOOL FILES 2026/**
+SIGNED_OUTPUT/**
+node_modules/**
+tools/**
+skills/**
+.agents/**
+.agent/**
+tests/**
+test-results/**
+playwright-report/**
+playwright.config.js
+audit/**
+scripts/**
+docs/**
+*.py
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.docx
+*.md
+*.txt
+*.zip
+*.json
+!appsscript.json

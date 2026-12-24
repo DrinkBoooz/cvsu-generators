@@ -21,6 +21,9 @@
     lastScannedPayload: "",
     lastScannedAt: 0,
     pendingConfirm: null,
+    searchDebounceTimer: null,
+    inFlightLedgerSeq: 0,
+    inFlightRemoteSync: false,
   };
 
   function _api() {
@@ -129,8 +132,14 @@
       })
       .join("");
 
-    if (!editorState.activeSectionKey || !editorState.sections.some((s) => s.section_key === editorState.activeSectionKey)) {
+    const preferredKey =
+      editorState.activeSectionKey ||
+      (typeof state !== "undefined" && state.lastAttendanceSectionKey) ||
+      "";
+    if (!preferredKey || !editorState.sections.some((s) => s.section_key === preferredKey)) {
       editorState.activeSectionKey = editorState.sections[0].section_key;
+    } else {
+      editorState.activeSectionKey = preferredKey;
     }
     sel.value = editorState.activeSectionKey;
     await loadActiveAttendanceLedger();
@@ -138,6 +147,12 @@
 
   async function onAttendanceSectionChange(sectionKey) {
     editorState.activeSectionKey = sectionKey || "";
+    if (typeof state !== "undefined") {
+      state.lastAttendanceSectionKey = editorState.activeSectionKey;
+    }
+    if (typeof scheduleAutoSaveSession === "function") {
+      scheduleAutoSaveSession();
+    }
     editorState.extraDates = [];
     const pinInput = document.getElementById("attCssoPinInput");
     if (pinInput) pinInput.value = "";
@@ -154,8 +169,10 @@
     const activeDate = dateInput && dateInput.value ? dateInput.value : _todayIso();
     const extraDates = Array.from(new Set([...editorState.extraDates, activeDate]));
 
+    const reqSeq = ++editorState.inFlightLedgerSeq;
     try {
       const res = await api.get_attendance_ledger(editorState.activeSectionKey, extraDates);
+      if (reqSeq !== editorState.inFlightLedgerSeq) return; // drop stale out-of-order response
       if (!res || !res.ok) {
         renderAttendanceGridEmpty((res && res.error) || "Failed to load ledger.");
         return;
@@ -167,6 +184,7 @@
       }
       renderAttendanceMatrix();
     } catch (err) {
+      if (reqSeq !== editorState.inFlightLedgerSeq) return;
       renderAttendanceGridEmpty(String(err));
     }
   }
@@ -181,8 +199,16 @@
   }
 
   function onAttendanceSearchInput(val) {
-    editorState.filterQuery = String(val || "").trim().toLowerCase();
-    renderAttendanceMatrix();
+    const nextQ = String(val || "").trim().toLowerCase();
+    if (editorState.searchDebounceTimer) {
+      clearTimeout(editorState.searchDebounceTimer);
+    }
+    editorState.searchDebounceTimer = setTimeout(() => {
+      editorState.searchDebounceTimer = null;
+      if (editorState.filterQuery === nextQ) return;
+      editorState.filterQuery = nextQ;
+      renderAttendanceMatrix();
+    }, 150);
   }
 
   function renderAttendanceGridEmpty(message) {
@@ -279,14 +305,56 @@
     `;
   }
 
+  function _applyMarkToButtonAndRow(btn, sid, isoDate, status, summaryOverride) {
+    const meta = STATUS_META[status] || STATUS_META[""];
+    btn.className = `att-mark-btn ${meta.cls}`;
+    btn.setAttribute("data-status", status);
+    btn.title = `${meta.title} (${isoDate})`;
+    btn.textContent = meta.label;
+
+    const tr = btn.closest("tr");
+    if (tr && summaryOverride) {
+      const pEl = tr.querySelector(".att-tally-p");
+      const lEl = tr.querySelector(".att-tally-l");
+      const aEl = tr.querySelector(".att-tally-a");
+      const eEl = tr.querySelector(".att-tally-e");
+      if (pEl) pEl.textContent = String(Number(summaryOverride.P) || 0);
+      if (lEl) lEl.textContent = String(Number(summaryOverride.L) || 0);
+      if (aEl) aEl.textContent = String(Number(summaryOverride.A) || 0);
+      if (eEl) eEl.textContent = String(Number(summaryOverride.E) || 0);
+    }
+  }
+
   async function cycleAttendanceCell(btn) {
     const api = _api();
     if (!api || !editorState.activeSectionKey) return;
     const sid = btn.getAttribute("data-sid");
     const isoDate = btn.getAttribute("data-date");
-    const cur = btn.getAttribute("data-status") || "";
-    const nextIdx = (CYCLE_ORDER.indexOf(cur) + 1) % CYCLE_ORDER.length;
+    const prevStatus = btn.getAttribute("data-status") || "";
+    const nextIdx = (CYCLE_ORDER.indexOf(prevStatus) + 1) % CYCLE_ORDER.length;
     const nextStatus = CYCLE_ORDER[nextIdx];
+
+    // Optimistic UI update (<1ms, no full-table re-render)
+    const ledger = editorState.ledger;
+    const prevSummary = ledger && ledger.summaries && ledger.summaries[sid]
+      ? { ...ledger.summaries[sid] }
+      : { P: 0, A: 0, L: 0, E: 0 };
+    const optimisticSummary = { ...prevSummary };
+    if (prevStatus && optimisticSummary[prevStatus] > 0) optimisticSummary[prevStatus] -= 1;
+    if (nextStatus) optimisticSummary[nextStatus] = (optimisticSummary[nextStatus] || 0) + 1;
+
+    _applyMarkToButtonAndRow(btn, sid, isoDate, nextStatus, optimisticSummary);
+    if (ledger) {
+      ledger.records = ledger.records || {};
+      ledger.records[sid] = ledger.records[sid] || {};
+      if (nextStatus) {
+        ledger.records[sid][isoDate] = { status: nextStatus, source: "manual" };
+      } else {
+        delete ledger.records[sid][isoDate];
+      }
+      ledger.summaries = ledger.summaries || {};
+      ledger.summaries[sid] = optimisticSummary;
+    }
 
     try {
       const res = await api.set_attendance_mark(
@@ -298,11 +366,19 @@
         ""
       );
       if (res && res.ok) {
-        await loadActiveAttendanceLedger();
+        if (res.summary && ledger) {
+          ledger.summaries[sid] = res.summary;
+          _applyMarkToButtonAndRow(btn, sid, isoDate, nextStatus, res.summary);
+        }
       } else {
+        // Rollback optimistic update on server rejection
+        _applyMarkToButtonAndRow(btn, sid, isoDate, prevStatus, prevSummary);
+        if (ledger) ledger.summaries[sid] = prevSummary;
         _notify("error", "Update Failed", (res && res.error) || "Could not update mark.");
       }
     } catch (err) {
+      _applyMarkToButtonAndRow(btn, sid, isoDate, prevStatus, prevSummary);
+      if (ledger) ledger.summaries[sid] = prevSummary;
       _notify("error", "Update Failed", String(err));
     }
   }
@@ -343,10 +419,34 @@
     }
   }
 
+  let _jsQrLoadPromise = null;
+  function _ensureJsQrLoaded() {
+    if (typeof window.jsQR === "function") return Promise.resolve();
+    if (_jsQrLoadPromise) return _jsQrLoadPromise;
+    _jsQrLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "js/vendor/jsQR.js";
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        _jsQrLoadPromise = null;
+        reject(new Error("Failed to load offline QR decoder (jsQR.js)."));
+      };
+      document.head.appendChild(s);
+    });
+    return _jsQrLoadPromise;
+  }
+
   async function startAttendanceQrCamera() {
     stopAttendanceQrCamera();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       _notify("error", "Camera Unavailable", "Webcam API is unavailable in this environment. Use USB scanner or Manual ID.");
+      return;
+    }
+    try {
+      await _ensureJsQrLoaded();
+    } catch (err) {
+      _notify("error", "QR Decoder Unavailable", err.message || String(err));
       return;
     }
     const video = document.getElementById("attQrVideo");
@@ -490,6 +590,9 @@
       _notify("error", "No Section", "Select a class section first.");
       return;
     }
+    if (editorState.inFlightRemoteSync) {
+      return; // prevent duplicate concurrent remote sheet syncs
+    }
     const urlInput = document.getElementById("attRemoteSyncUrl");
     const pinInput = document.getElementById("attCssoPinInput");
     const unseenCb = document.getElementById("attMarkUnseenAbsent");
@@ -502,6 +605,7 @@
     const defaultDate = dateInput && dateInput.value ? dateInput.value : _todayIso();
 
     const isAppsScriptExec = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(url);
+    editorState.inFlightRemoteSync = true;
     try {
       if (isAppsScriptExec) {
         const pin = pinInput ? pinInput.value.trim() : "";
@@ -536,6 +640,8 @@
       }
     } catch (err) {
       _notify("error", "Remote Sync Failed", String(err));
+    } finally {
+      editorState.inFlightRemoteSync = false;
     }
   }
 

@@ -126,3 +126,29 @@ def test_secret_salt_and_audit_log(tmp_path):
     assert logs[0]["status"] == "P"
     assert logs[0]["source"] == "qr"
     assert logs[0]["token_or_note"] == "scan_ok"
+
+
+def test_bulk_upsert_marks_and_paginated_audit_log(tmp_path):
+    from modules.common.attendance_store import AttendanceStore
+
+    store = AttendanceStore(db_path=str(tmp_path / "ledger.db"))
+    students = [(f"STUDENT, {i:02d}", f"2026{i:04d}") for i in range(1, 11)]
+    store.upsert_section(
+        section_key="BSCS 3-1|300",
+        meta={"course_sec": "BSCS 3-1", "sched_code": "300"},
+        students=students,
+    )
+
+    entries = [
+        {"student_id": f"2026{i:04d}", "session_date": "2026-08-17", "status": "P", "note": f"batch_{i}"}
+        for i in range(1, 11)
+    ]
+    count = store.bulk_upsert_marks("BSCS 3-1|300", entries, default_source="sheet_sync")
+    assert count == 10
+
+    page1 = store.get_audit_log("BSCS 3-1|300", limit=4, offset=0)
+    page2 = store.get_audit_log("BSCS 3-1|300", limit=4, offset=4)
+    assert len(page1) == 4
+    assert len(page2) == 4
+    assert {r["id"] for r in page1}.isdisjoint({r["id"] for r in page2})
+    store.close()
