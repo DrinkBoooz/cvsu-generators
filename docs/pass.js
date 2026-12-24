@@ -1,9 +1,10 @@
 (function () {
-  const { initTheme, resolveApiUrl, normalizeId, postJson, registerServiceWorker } = window.CvsuAttCommon;
+  const { initTheme, resolveApiUrl, storageScopeKey, normalizeId, postJson, registerServiceWorker } = window.CvsuAttCommon;
   registerServiceWorker();
 
   const apiInfo = resolveApiUrl();
-  const SAVED_PASS_KEY = "cvsu_student_pass_v1";
+  const scope = storageScopeKey(apiInfo.apiUrl);
+  const SAVED_PASS_KEY = `cvsu_student_pass_v2:${scope}`;
   const el = (id) => document.getElementById(id);
 
   let activePassData = null;

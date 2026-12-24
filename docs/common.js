@@ -4,7 +4,8 @@
  * Light/Dark theme persistence, and offline Service Worker registration.
  */
 (function () {
-  const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  // Accepts standard (/macros/s/<id>/exec) and Google Workspace (/a/<domain>/macros/s/<id>/exec or /a/macros/<domain>/s/<id>/exec) Web App URLs
+  const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/(?:a\/(?:macros\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/s|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/macros\/s)|macros\/s)\/[A-Za-z0-9_-]+\/exec$/;
   const THEME_KEY = "cvsu_att_theme_v1";
 
   function applyTheme(theme) {
@@ -76,12 +77,19 @@
     return `${d.getFullYear()}-${mm}-${dd}`;
   }
 
+  function storageScopeKey(apiUrl) {
+    const m = String(apiUrl || "").match(/\/s\/([A-Za-z0-9_-]+)\/exec$/);
+    return m ? m[1] : "default";
+  }
+
   async function postJson(apiUrl, payload, timeoutMs) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 20000) : null;
     try {
       const resp = await fetch(apiUrl, {
         method: "POST",
+        credentials: "omit",
+        redirect: "follow",
         headers: { "Content-Type": "text/plain; charset=utf-8" },
         body: JSON.stringify(payload),
         signal: ctrl ? ctrl.signal : undefined,
@@ -102,6 +110,7 @@
   window.CvsuAttCommon = {
     initTheme,
     resolveApiUrl,
+    storageScopeKey,
     normalizeId,
     todayIso,
     postJson,

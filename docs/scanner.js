@@ -1,18 +1,26 @@
 (function () {
-  const { initTheme, resolveApiUrl, normalizeId, todayIso, postJson, registerServiceWorker } = window.CvsuAttCommon;
+  const { initTheme, resolveApiUrl, storageScopeKey, normalizeId, todayIso, postJson, registerServiceWorker } = window.CvsuAttCommon;
   registerServiceWorker();
 
   const apiInfo = resolveApiUrl();
-  const SESSION_KEY = "cvsu_cls_session_v1";
-  const QUEUE_KEY = "cvsu_cls_queue_v1";
-  const ROSTER_KEY = "cvsu_cls_roster_v1";
+  const scope = storageScopeKey(apiInfo.apiUrl);
+  const SESSION_KEY = `cvsu_cls_session_v2:${scope}`;
+  const QUEUE_KEY = `cvsu_cls_queue_v2:${scope}`;
+  const ROSTER_KEY = `cvsu_cls_roster_v2:${scope}`;
+  const SECTIONS_KEY = `cvsu_cls_sections_v2:${scope}`;
 
   let sessionToken = "";
+  let defaultClassMode = "LECTURE_LAB";
   let classMode = "LECTURE_LAB";
+  let activeSection = "";
+  let sectionsList = [];
+  let sectionModes = {};
   let activeType = "LEC";
   let activeMark = "P";
   let rosterMap = {};
+  let rosterByIdSec = {};
   let scanQueue = [];
+  let rejectedQueue = [];
   let html5Qr = null;
   let pendingScan = null;
   let lastPayload = "";
@@ -84,21 +92,87 @@
     updateSyncBadge();
   }
 
+  function normalizeClassMode(mode) {
+    const m = String(mode || "").trim().toUpperCase();
+    if (m === "LECTURE_ONLY" || m === "LAB_ONLY" || m === "LECTURE_LAB") return m;
+    return "LECTURE_LAB";
+  }
+
+  function resolveRosterStudent(sid, sectionHint) {
+    const normSec = normalizeId(sectionHint || activeSection);
+    if (normSec && rosterByIdSec[`${sid}|${normSec}`]) {
+      return rosterByIdSec[`${sid}|${normSec}`];
+    }
+    return rosterMap[sid] || null;
+  }
+
+  function populateSectionsUi(list, modesMap) {
+    sectionsList = Array.isArray(list) ? list : [];
+    sectionModes = modesMap && typeof modesMap === "object" ? modesMap : {};
+    const sel = el("activeSectionSelect");
+    if (!sel) return;
+    const prev = activeSection;
+    sel.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = sectionsList.length > 0 ? "All sections" : "All sections";
+    sel.appendChild(allOpt);
+    sectionsList.forEach((secObj) => {
+      const secName = typeof secObj === "string" ? secObj : String((secObj && secObj.section) || "").trim();
+      if (!secName) return;
+      const opt = document.createElement("option");
+      opt.value = secName;
+      const modeVal = normalizeClassMode(
+        (secObj && secObj.classMode) || sectionModes[normalizeId(secName)] || defaultClassMode
+      );
+      const modeTag = modeVal === "LAB_ONLY" ? "Lab only" : modeVal === "LECTURE_ONLY" ? "Lec only" : "Lec + Lab";
+      opt.textContent = `${secName} (${modeTag})`;
+      sel.appendChild(opt);
+    });
+    if (prev && sectionsList.some((s) => (typeof s === "string" ? s : s.section) === prev)) {
+      sel.value = prev;
+      activeSection = prev;
+    } else if (sectionsList.length === 1) {
+      const only = typeof sectionsList[0] === "string" ? sectionsList[0] : sectionsList[0].section;
+      sel.value = only;
+      activeSection = only;
+    } else {
+      sel.value = "";
+      activeSection = "";
+    }
+    const resolvedMode = activeSection
+      ? normalizeClassMode(sectionModes[normalizeId(activeSection)] || defaultClassMode)
+      : defaultClassMode;
+    applyClassMode(resolvedMode);
+  }
+
   function applyClassMode(mode) {
-    classMode = mode === "LECTURE_ONLY" ? "LECTURE_ONLY" : "LECTURE_LAB";
+    classMode = normalizeClassMode(mode);
+    const btnLec = el("btnTypeLec");
     const btnLab = el("btnTypeLab");
-    if (btnLab) {
-      if (classMode === "LECTURE_ONLY") {
-        btnLab.classList.add("d-none");
-        selectSessionType("LEC");
-      } else {
-        btnLab.classList.remove("d-none");
-      }
+    if (classMode === "LECTURE_ONLY") {
+      if (btnLec) btnLec.classList.remove("d-none");
+      if (btnLab) btnLab.classList.add("d-none");
+      selectSessionType("LEC");
+    } else if (classMode === "LAB_ONLY") {
+      if (btnLec) btnLec.classList.add("d-none");
+      if (btnLab) btnLab.classList.remove("d-none");
+      selectSessionType("LAB");
+    } else {
+      if (btnLec) btnLec.classList.remove("d-none");
+      if (btnLab) btnLab.classList.remove("d-none");
+      selectSessionType(activeType);
     }
   }
 
   function selectSessionType(t) {
-    activeType = classMode === "LECTURE_ONLY" ? "LEC" : t === "LAB" ? "LAB" : "LEC";
+    if (classMode === "LECTURE_ONLY") {
+      activeType = "LEC";
+    } else if (classMode === "LAB_ONLY") {
+      activeType = "LAB";
+    } else {
+      activeType = t === "LAB" ? "LAB" : "LEC";
+    }
     const lecBtn = el("btnTypeLec");
     const labBtn = el("btnTypeLab");
     if (lecBtn) {
@@ -121,15 +195,35 @@
     });
   }
 
+  function indexRosterByIdSection(mapObj) {
+    rosterByIdSec = {};
+    Object.keys(mapObj || {}).forEach((k) => {
+      const entry = mapObj[k];
+      if (!entry) return;
+      const parts = k.split("|");
+      const sid = parts[0];
+      const sec = normalizeId(entry[1] || "");
+      if (sid && sec) rosterByIdSec[`${sid}|${sec}`] = entry;
+    });
+  }
+
   async function refreshSnapshot() {
     if (!apiInfo.valid || !sessionToken) return;
     try {
       const snap = await postJson(apiInfo.apiUrl, { action: "snapshot", sessionToken });
       if (snap && snap.ok) {
         rosterMap = snap.roster || {};
-        try { localStorage.setItem(ROSTER_KEY, JSON.stringify(rosterMap)); } catch (e) {}
+        indexRosterByIdSection(snap.rosterByIdSection || rosterMap);
+        defaultClassMode = normalizeClassMode(snap.classMode || "LECTURE_LAB");
+        try {
+          localStorage.setItem(ROSTER_KEY, JSON.stringify({ roster: rosterMap, rosterByIdSection: rosterByIdSec }));
+          localStorage.setItem(
+            SECTIONS_KEY,
+            JSON.stringify({ defaultClassMode, sections: snap.sections || [], sectionModes: snap.sectionModes || {} })
+          );
+        } catch (e) {}
         if (snap.classTitle) el("classTitle").textContent = snap.classTitle;
-        applyClassMode(snap.classMode || "LECTURE_LAB");
+        populateSectionsUi(snap.sections || [], snap.sectionModes || {});
         updateSyncBadge();
       } else if (snap && snap.ok === false && /expired|unauth|invalid/i.test(String(snap.message || snap.status || ""))) {
         sessionToken = "";
@@ -147,7 +241,17 @@
     } catch (e) {
       try {
         const cached = localStorage.getItem(ROSTER_KEY);
-        if (cached) rosterMap = JSON.parse(cached);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          rosterMap = parsed && parsed.roster ? parsed.roster : parsed || {};
+          indexRosterByIdSection((parsed && parsed.rosterByIdSection) || rosterMap);
+        }
+        const cachedSec = localStorage.getItem(SECTIONS_KEY);
+        if (cachedSec) {
+          const pSec = JSON.parse(cachedSec);
+          defaultClassMode = normalizeClassMode(pSec.defaultClassMode || "LECTURE_LAB");
+          populateSectionsUi(pSec.sections || [], pSec.sectionModes || {});
+        }
       } catch (err) {}
       updateSyncBadge();
     }
@@ -177,11 +281,38 @@
         scans: batch,
       });
       if (res && res.ok) {
-        lastSyncError = "";
+        const results = Array.isArray(res.results) ? res.results : [];
+        let acceptedCount = 0;
+        const rejectedNow = [];
+        if (results.length === batch.length) {
+          for (let i = 0; i < batch.length; i++) {
+            const r = results[i];
+            if (r && r.ok !== false && r.status === "ACCEPTED") {
+              acceptedCount++;
+            } else {
+              const reason = (r && (r.message || r.status)) || "Rejected";
+              const st = resolveRosterStudent(batch[i].studentId, batch[i].targetSection);
+              const label = st ? st[0] : batch[i].studentId;
+              rejectedNow.push(`${label} (${reason})`);
+              rejectedQueue.push({ item: batch[i], reason });
+            }
+          }
+        } else {
+          acceptedCount = batch.length;
+        }
         scanQueue = scanQueue.slice(batch.length);
         saveQueue();
-        if (manualTrigger) {
-          setFeedback(`Synced ${batch.length} scan(s) to Google Sheet.`, "ok");
+        if (rejectedNow.length > 0) {
+          lastSyncError = `${rejectedNow.length} scan(s) rejected`;
+          setFeedback(
+            `Synced ${acceptedCount} scan(s). Rejected (${rejectedNow.length}): ${rejectedNow.slice(0, 3).join("; ")}${rejectedNow.length > 3 ? "..." : ""}`,
+            "err"
+          );
+        } else {
+          lastSyncError = "";
+          if (manualTrigger) {
+            setFeedback(`Synced ${acceptedCount} scan(s) to Google Sheet.`, "ok");
+          }
         }
       } else {
         lastSyncError = (res && res.message) || "Server rejected sync batch.";
@@ -209,9 +340,13 @@
   }
 
   function queueScanItem(item) {
+    if (item && item._stepKey) {
+      seenTotpSteps.add(item._stepKey);
+      delete item._stepKey;
+    }
     scanQueue.push(item);
     saveQueue();
-    const st = rosterMap[item.studentId];
+    const st = resolveRosterStudent(item.studentId, item.targetSection);
     const name = st ? st[0] : item.studentId;
     setFeedback(`Queued ${name} as ${item.mark} (${item.sessionType} ${item.sessionDate}). Tap Undo within 5s to cancel.`, "ok");
     scheduleFlush();
@@ -249,24 +384,41 @@
       return;
     }
 
-    const st = rosterMap[sid];
+    const st = resolveRosterStudent(sid, activeSection);
+    const wrongSection = Boolean(
+      activeSection &&
+      st &&
+      st[1] &&
+      normalizeId(st[1]) !== normalizeId(activeSection)
+    );
     const item = {
       manual: Boolean(manual),
       payload: manual ? "" : String(rawPayload).trim(),
       studentId: sid,
+      targetSection: activeSection || "",
       sessionDate: sDate,
       sessionType: activeType,
       mark: activeMark,
       scannedAt: Math.floor(Date.now() / 1000),
     };
     if (stepKey) {
-      seenTotpSteps.add(stepKey);
+      item._stepKey = stepKey;
     }
 
-    if (el("verifyIdToggle").checked) {
+    if (el("verifyIdToggle").checked || wrongSection) {
       pendingScan = item;
       el("confirmName").textContent = st ? st[0] : `Student ${sid}`;
       el("confirmMeta").textContent = `${st ? st[2] : sid} · ${st ? st[1] : "Class"} · ${activeType} · Mark: ${activeMark}`;
+      const warnEl = el("confirmWarn");
+      if (warnEl) {
+        if (wrongSection) {
+          warnEl.textContent = `Section mismatch: this student is in ${st[1]}, not ${activeSection}.`;
+          warnEl.classList.remove("d-none");
+        } else {
+          warnEl.textContent = "";
+          warnEl.classList.add("d-none");
+        }
+      }
       const card = el("confirmCard");
       card.classList.remove("d-none");
       try { card.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
@@ -444,6 +596,16 @@
 
     el("loginForm").addEventListener("submit", doLogin);
     el("signOutBtn").addEventListener("click", doSignOut);
+    const secSel = el("activeSectionSelect");
+    if (secSel) {
+      secSel.addEventListener("change", () => {
+        activeSection = secSel.value || "";
+        const mode = activeSection
+          ? normalizeClassMode(sectionModes[normalizeId(activeSection)] || defaultClassMode)
+          : defaultClassMode;
+        applyClassMode(mode);
+      });
+    }
     el("btnTypeLec").addEventListener("click", () => selectSessionType("LEC"));
     el("btnTypeLab").addEventListener("click", () => selectSessionType("LAB"));
     document.querySelectorAll("[data-mark]").forEach((btn) => {
