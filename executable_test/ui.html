@@ -2858,6 +2858,88 @@
 
               </div>
 
+              <form id="gradePortalSyncForm" class="grade-portal-sync-form">
+
+                <div class="grade-portal-row">
+
+                  <label for="gradePortalPasscodeInput" class="grade-portal-label">Admin Passcode</label>
+
+                  <input
+
+                    type="password"
+
+                    id="gradePortalPasscodeInput"
+
+                    class="grade-portal-input selectable"
+
+                    placeholder="Enter Instructor Admin Passcode (never saved to disk)"
+
+                    autocomplete="current-password"
+
+                  />
+
+                  <button type="submit" id="btnGradePortalLoadSheet" class="btn-primary-compact">
+
+                    Load sheet data
+
+                  </button>
+
+                  <button type="button" id="btnGradePortalRefresh" class="nav-btn d-none" onclick="loadGradePortalSheetData(null, true)">
+
+                    Refresh
+
+                  </button>
+
+                  <button type="button" id="btnGradePortalSignOut" class="nav-btn d-none" onclick="signOutGradePortalSheet()">
+
+                    Sign out
+
+                  </button>
+
+                </div>
+
+              </form>
+
+              <div id="gradePortalLivePanel" class="grade-portal-live d-none">
+
+                <div id="gradePortalLiveMeta" class="grade-portal-live-meta"></div>
+
+                <div id="gradePortalLiveMetrics" class="grade-portal-metrics"></div>
+
+                <div id="gradePortalLiveWarnings" class="grade-portal-warnings d-none" role="alert"></div>
+
+                <div class="grade-portal-table-wrap">
+
+                  <table class="grade-portal-table">
+
+                    <thead>
+
+                      <tr>
+
+                        <th>Section</th>
+
+                        <th>Students</th>
+
+                        <th>Activated</th>
+
+                        <th>Signed</th>
+
+                        <th>Approved</th>
+
+                        <th>Stamped</th>
+
+                      </tr>
+
+                    </thead>
+
+                    <tbody id="gradePortalSectionsBody"></tbody>
+
+                  </table>
+
+                </div>
+
+              </div>
+
             </div>
 
           </details>
