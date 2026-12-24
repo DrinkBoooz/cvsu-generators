@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1E633F" />
+    <link rel="manifest" href="scanner-manifest.json" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';"
@@ -21,10 +23,12 @@
             <p id="classSubtitle">Offline-capable classroom attendance</p>
           </div>
           <div class="header-actions">
+            <button id="installScannerBtn" class="btn-compact d-none" type="button">Install app</button>
             <button id="themeToggleBtn" class="btn-compact" type="button" aria-pressed="false">Dark mode</button>
             <button id="signOutBtn" class="btn-compact d-none" type="button">Sign out</button>
           </div>
         </div>
+        <p id="scannerInstallHint" class="field-hint d-none"></p>
         <div>
           <span id="syncBadge" class="badge tabular-nums" role="status" aria-live="polite">Not signed in</span>
         </div>
@@ -119,6 +123,11 @@
           <button id="undoLastBtn" class="btn-compact" type="button">Undo</button>
         </div>
       </section>
+
+      <footer class="app-footer">
+        <span>CvSU CEIT · Classroom Attendance Portal</span>
+        <span class="tabular-nums">Offline-first</span>
+      </footer>
     </main>
 
     <script src="vendor/html5-qrcode.min.js"></script>

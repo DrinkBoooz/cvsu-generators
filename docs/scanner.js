@@ -21,6 +21,7 @@
   let lastSyncError = "";
   let flushTimer = null;
   const UNDO_GRACE_MS = 5000;
+  const seenTotpSteps = new Set();
 
   const el = (id) => document.getElementById(id);
 
@@ -219,15 +220,29 @@
   function handleIncomingScan(rawPayload, manual) {
     const sDate = el("sessionDateInput").value || todayIso();
     let sid = "";
+    let stepKey = "";
     if (manual) {
       sid = normalizeId(rawPayload);
     } else {
       const parts = String(rawPayload || "").trim().split("|");
-      if (parts.length !== 4 || parts[0] !== "v2") {
+      if (parts.length === 5 && parts[0] === "v3") {
+        sid = normalizeId(parts[2]);
+        const stepStr = String(parts[3] || "").trim();
+        if (!/^\d+$/.test(stepStr)) {
+          setFeedback("Invalid rotating QR pass step.", "err");
+          return;
+        }
+        stepKey = `${sid}|${sDate}|${activeType}|${stepStr}`;
+        if (seenTotpSteps.has(stepKey)) {
+          setFeedback("This rotating QR code was already scanned. Wait for it to refresh or check queue.", "err");
+          return;
+        }
+      } else if (parts.length === 4 && parts[0] === "v2") {
+        sid = normalizeId(parts[2]);
+      } else {
         setFeedback("Invalid QR pass format. Ask the student to open their CvSU QR pass.", "err");
         return;
       }
-      sid = normalizeId(parts[2]);
     }
     if (!sid) {
       setFeedback("Enter a valid Student ID.", "err");
@@ -242,7 +257,11 @@
       sessionDate: sDate,
       sessionType: activeType,
       mark: activeMark,
+      scannedAt: Math.floor(Date.now() / 1000),
     };
+    if (stepKey) {
+      seenTotpSteps.add(stepKey);
+    }
 
     if (el("verifyIdToggle").checked) {
       pendingScan = item;
@@ -370,6 +389,51 @@
     initTheme();
     el("sessionDateInput").value = todayIso();
     loadQueue();
+
+    let deferredInstallPrompt = null;
+    const isStandalone = () =>
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+    const isIosSafari = () =>
+      /iphone|ipad|ipod/i.test(navigator.userAgent || "") && !/crios|fxios/i.test(navigator.userAgent || "");
+    const updateScannerInstallUi = () => {
+      const btn = el("installScannerBtn");
+      const hint = el("scannerInstallHint");
+      if (!btn || !hint) return;
+      if (isStandalone()) {
+        btn.classList.add("d-none");
+        hint.classList.add("d-none");
+      } else if (deferredInstallPrompt) {
+        btn.classList.remove("d-none");
+        hint.textContent = "Install on your phone to scan attendance completely offline.";
+        hint.classList.remove("d-none");
+      } else if (isIosSafari()) {
+        btn.classList.add("d-none");
+        hint.textContent = "On iPhone/iPad: tap Share, then Add to Home Screen for offline use.";
+        hint.classList.remove("d-none");
+      }
+    };
+    window.addEventListener("beforeinstallprompt", (evt) => {
+      evt.preventDefault();
+      deferredInstallPrompt = evt;
+      updateScannerInstallUi();
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      updateScannerInstallUi();
+    });
+    const instBtn = el("installScannerBtn");
+    if (instBtn) {
+      instBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (e) {}
+        deferredInstallPrompt = null;
+        updateScannerInstallUi();
+      });
+    }
+    updateScannerInstallUi();
+
     if (!apiInfo.valid) {
       const box = el("apiErrorBox");
       box.textContent = apiInfo.error;

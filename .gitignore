@@ -52,8 +52,9 @@ node_modules/
 gemini-bridge/
 .env
 
-# Grade Portal local clasp credentials (instructor-specific)
+# Grade Portal & Attendance local clasp credentials (instructor-specific)
 apps_script/grades/.clasp.json
+apps_script/attendance/.clasp.json
 
 # Local student documents, schedules, test outputs, and build virtualenvs (RA 10173 hygiene)
 dan section/
